@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/backtest.py @ 38a5c09. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/backtest.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
 """Backtest strategy files on 1-minute history with the live Trader and RiskManager.
 
     python -m aegis_studio.backtest --strategies strategies/ --bars m1.parquet \
@@ -125,7 +125,9 @@ def summarize(br, curve, equity, mdd, bars, log) -> dict:
     return {
         "start_equity": equity, "end_equity": round(end, 2),
         "return_pct": round((end / equity - 1) * 100, 2),
-        "cagr_pct": round(((end / equity) ** (1 / yrs) - 1) * 100, 2) if end > 0 else -100.0,
+        # a yearly rate from less than a quarter of data is noise (and overflows on a few days)
+        "cagr_pct": (round(((end / equity) ** (1 / yrs) - 1) * 100, 2) if end > 0 else -100.0) if yrs >= 0.25
+        else round((end / equity - 1) * 100, 2),
         "max_dd_pct": round(mdd * 100, 2), "sharpe": round(sharpe, 2),
         "trades": len(trades), "win_rate_pct": round(len(wins) / len(trades) * 100, 1) if trades else 0.0,
         "profit_factor": round(sum(wins) / sum(loss), 2) if loss else None,

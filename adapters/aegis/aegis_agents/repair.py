@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/repair.py @ 38a5c09. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/repair.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
 """Repair agent: sleeps while the trader is healthy; wakes on a fault, reads the logs, diagnoses.
 
 Faults it notices from the status file and the trader log:

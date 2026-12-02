@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createAegisAgents } from './aegis-agents.js';
+import { createAegisAgents, parseFeeds } from './aegis-agents.js';
 
 function setup() {
   const dir = mkdtempSync(path.join(tmpdir(), 'agents-'));
@@ -16,6 +16,7 @@ function setup() {
     return c;
   };
   const a = createAegisAgents({ command: 'trader', cwd: dir, dataDir: dir, trader, spawn,
+    strategiesDir: path.join(dir, 'strategies'), shadowDir: path.join(dir, 'shadow'),
     encrypt: s => `E(${s})`, decrypt: s => s.slice(2, -1), setTimer: (f, ms) => timers.push([f, ms]), clearTimer: () => {} });
   return { a, dir, spawned, restarts, timers };
 }
@@ -61,4 +62,29 @@ test('the repair agent restarts the trader through the restart file', () => {
   const t = new Date(Date.now() + 5000); utimesSync(f, t, t);
   a.state(); a.state();
   assert.deepEqual(restarts, ['repair: stale']);
+});
+
+test('research and stalker settings reach the agents process', () => {
+  const { a, dir, spawned } = setup();
+  assert.throws(() => a.research(), /запустите/);
+  a.update({ researchEvery: '14', demoSessions: '10', stalkers: true, stalkersCount: '6',
+    feeds: 'kitco https://www.kitco.com/rss/news.xml', myfxbookEmail: 'me@x.io', myfxbookPassword: 'pw' });
+  assert.throws(() => a.update({ demoSessions: '2' }), /от 5 до 60/);
+  assert.throws(() => a.update({ feeds: 'file:///etc/passwd' }), /http/);
+  a.start();
+  const cfg = spawned[0].config;
+  assert.deepEqual(cfg.research, { strategies_dir: path.join(dir, 'strategies'), shadow_dir: path.join(dir, 'shadow'),
+    bars: null, every_days: 14, demo_sessions: 10, cost: 0.12 });
+  assert.deepEqual(cfg.stalkers.feeds, { user_kitco: 'https://www.kitco.com/rss/news.xml' });
+  assert.deepEqual(cfg.stalkers.myfxbook, { email: 'me@x.io', password: 'pw' });
+  assert.equal(cfg.stalkers.count, 6);
+  assert.throws(() => a.research(), /файл истории/);
+  a.update({ researchBars: path.join(dir, 'm1.csv') });
+  a.research(['asia']);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'aegis-lab-request.json'), 'utf8')).names, ['asia']);
+  assert.ok(!JSON.stringify(a.state()).includes('"pw"'));
+});
+
+test('feeds parse', () => {
+  assert.deepEqual(parseFeeds('https://a.io/rss\n\n my feed https://b.io/x'), { user_a_io: 'https://a.io/rss', user_my_feed: 'https://b.io/x' });
 });

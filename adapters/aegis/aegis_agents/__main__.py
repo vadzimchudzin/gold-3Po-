@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ 38a5c09. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
 """Aegis agents: trade memory, Telegram operator and repair agent in one small process.
 
     python -m aegis_agents --config agents.json
@@ -12,7 +12,11 @@ agents.json (the app writes it; secrets stay on this computer):
   "model":  {"base_url": "https://openrouter.ai/api/v1", "model": "...", "api_key": "..."},
   "speech": {"base_url": "http://127.0.0.1:8000/v1", "model": "whisper-1"},
   "repair": {"enabled": true, "source_root": null},
-  "report_at": "17:05"
+  "report_at": "17:05",
+  "research": {"strategies_dir": ".../strategies", "shadow_dir": ".../shadow", "bars": "D:/xauusd_m1.csv",
+               "every_days": 7, "demo_sessions": 10, "cost": 0.12},
+  "stalkers": {"dir": ".../sentiment", "every_min": 30, "count": 4, "feeds": {"name": "https://...rss"},
+               "myfxbook": {"email": "...", "password": "..."}}
 }
 Each part is optional. The process never places, closes or changes a trade itself.
 """
@@ -75,9 +79,41 @@ def main(argv=None) -> int:
                      pathlib.Path(rc["source_root"]) if rc.get("source_root") else None)
         op.repair = rep
 
+    lab = None
+    if cfg.get("research"):
+        from .lab import Lab
+
+        lab = Lab(cfg["research"], pathlib.Path(cfg.get("memory_dir") or status.parent), notify, restart, chat, memory, log)
+        op.lab = lab
+
+    store, mood = None, {}
+    sc = cfg.get("stalkers")
+    if sc:
+        from aegis_sentiment.store import Store
+        from .stalkers import context_at, index_text, swarm
+
+        store = Store(sc.get("dir") or pathlib.Path(cfg.get("memory_dir") or status.parent) / "sentiment")
+        op.mood = lambda: index_text(mood)
+
+        def stalker_loop():
+            while True:
+                try:
+                    r = swarm(store, sc.get("feeds"), chat if sc.get("use_model", True) else None,
+                              int(sc.get("count", 4)), sc.get("myfxbook"))
+                    mood.clear()
+                    mood.update(r["index"])
+                    log(f"stalkers: {r['sources_ok']}/{r['sources_total']} sources, new stories {r['saved'].get('news', 0)}, "
+                        f"rated {r['saved'].get('stalker', 0)}")
+                except Exception as e:
+                    log(f"stalkers failed: {e!r}")
+                if a.once:
+                    return
+                time.sleep(max(5.0, float(sc.get("every_min", 30))) * 60)
+
     def write_agents(state):
         d = {"written": dt.datetime.now(dt.timezone.utc).isoformat(), "memory": bool(memory),
-             "telegram": bool(tg), "model": bool(chat), "repair": bool(rep), "log": lines[-30:], **state}
+             "telegram": bool(tg), "model": bool(chat), "repair": bool(rep), "log": lines[-30:],
+             "lab": lab.view() if lab else None, "mood": dict(mood) if store else None, **state}
         if memory:
             st = memory.stats()
             d["memory_stats"] = {"trades": st["trades"], "pnl": st["pnl"], "by_strategy": st["by_strategy"]}
@@ -109,16 +145,36 @@ def main(argv=None) -> int:
     if tg and not a.once:
         threading.Thread(target=telegram_loop, daemon=True).start()
         notify("Aegis: агенты запущены. /help — команды.")
+    if store:
+        if a.once:
+            stalker_loop()
+        else:
+            threading.Thread(target=stalker_loop, daemon=True).start()
     last_report = None
     faults = []
+    lab_req = pathlib.Path(cfg["lab_request"]) if cfg.get("lab_request") else None
+    lab_seen = lab_req.stat().st_mtime if lab_req and lab_req.exists() else 0.0
     while True:
         s = read_status(status)
-        new = memory.observe(s) if memory and s else []
+        ctx = (lambda: context_at(store, dt.datetime.now(dt.timezone.utc))) if store else None
+        new = memory.observe(s, ctx) if memory and s else []
         for t in new:
             notify(f"{'✅' if t['pnl'] > 0 else '❌'} {t['sleeve']} {'лонг' if t['side'] > 0 else 'шорт'} "
                    f"{t['entry']:.2f}→{(t.get('exit') or 0):.2f} ({t['why']}) {t['pnl']:+.2f}")
         if rep:
             faults = [f.__dict__ for f in rep.tick()]
+        if lab and lab_req and lab_req.exists() and lab_req.stat().st_mtime > lab_seen:
+            lab_seen = lab_req.stat().st_mtime
+            try:
+                names = json.loads(lab_req.read_text(encoding="utf-8")).get("names") or None
+            except (OSError, ValueError):
+                names = None
+            log("lab: " + lab.start(names, why="из приложения"))
+        if lab and s:
+            try:
+                lab.tick(s, auto=not a.once)
+            except Exception as e:
+                log(f"lab: {e!r}")
         at = cfg.get("report_at", "17:05")
         ny = s.get("now") or ""
         if ny[11:16] == at and ny[:10] != last_report:

@@ -158,6 +158,7 @@ function registerAegisIpc() {
     cwd: aegisDir,
     dataDir: userDataPath,
     strategiesDir: studio.dir,
+    shadowDir: path.join(userDataPath, 'shadow'),
     log: message => bridgeLog('aegis', message)
   });
   const handle = (name, callback) => ipcMain.handle(`aegis:${name}`, (event, value) => {
@@ -194,6 +195,8 @@ function registerAegisIpc() {
     cwd: aegisDir,
     dataDir: app.getPath('userData'),
     trader: aegis,
+    strategiesDir: studio.dir,
+    shadowDir: path.join(userDataPath, 'shadow'),
     encrypt: text => (secure ? `enc:${safeStorage.encryptString(text).toString('base64')}` : text),
     decrypt: text => (text.startsWith('enc:') ? safeStorage.decryptString(Buffer.from(text.slice(4), 'base64')) : text),
     log: message => bridgeLog('agents', message)
@@ -202,6 +205,14 @@ function registerAegisIpc() {
   handle('agents-update', value => agents.update(value));
   handle('agents-start', () => agents.start());
   handle('agents-stop', () => agents.stop());
+  handle('agents-research', value => agents.research(value.names));
+  handle('agents-pick-history', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: 'История XAUUSD M1 для исследователя', properties: ['openFile'],
+      filters: [{ name: 'Минутки (CSV из MT5, parquet)', extensions: ['csv', 'txt', 'parquet'] }]
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
   handle('agents-pick-folder', async () => {
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Папка памяти сделок', properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];

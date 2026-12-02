@@ -16,3 +16,14 @@ test('panel state', () => {
 test('empty secrets are not sent, so a stored key stays', () => {
   assert.deepEqual(formToUpdate({ telegramToken: '', modelKey: 'k', modelName: 'm' }), { modelKey: 'k', modelName: 'm' });
 });
+
+test('lab candidates and mood', () => {
+  const v = agentsView({ status: { lab: { busy: false, demo_sessions: 10, candidates: {
+    ny_orb15: { stage: 'shadow', pick: 'target.r 2.0→2.5', forward: { return_pct: -0.4, sessions: 3 } },
+    asia: { stage: 'rejected', pick: 'база', why: 'не прошёл walk-forward' } } },
+    mood: { stalker_impact_24h: 0.5, stalker_stories_24h: 12, retail_long_share: 71.4, crowded: ['retail_crowded_long'] } } });
+  assert.deepEqual(v.lab.map(r => [r.name, r.stage]), [['asia', 'отклонён'], ['ny_orb15', 'проверка вживую']]);
+  assert.equal(v.lab[1].detail, 'target.r 2.0→2.5 · −0.40% за 3/10');
+  assert.match(v.mood, /\+0\.50 \(12 новостей\).*71%.*retail_crowded_long/);
+  assert.equal(agentsView({}).mood, '');
+});

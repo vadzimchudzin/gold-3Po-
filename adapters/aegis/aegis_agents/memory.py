@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/memory.py @ 38a5c09. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/memory.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
 """Trade memory: every finished trade and every day, kept in a folder the user picks.
 
     <folder>/trades.jsonl     one finished trade per line (id, strategy, side, entry, exit, P/L, why)
@@ -48,14 +48,22 @@ class Memory:
     def days(self) -> List[dict]:
         return self._read(self.days_file)
 
-    def observe(self, status: dict) -> List[dict]:
-        """Take one status snapshot; return the trades that are new to memory."""
+    def observe(self, status: dict, context=None) -> List[dict]:
+        """Take one status snapshot; return the trades that are new to memory. `context()` may add
+        what was known when the trade closed (the stalkers' crowd index), stored with the trade."""
         new = []
         for t in status.get("trades") or []:
             key = t.get("id")
             if key is None or key in self._ids or t.get("pnl") is None:
                 continue
             self._ids.add(key)
+            if context:
+                try:
+                    mood = context()
+                    if mood:
+                        t = dict(t, mood=mood)
+                except Exception:
+                    pass
             new.append(t)
         if new:
             with self.trades_file.open("a", encoding="utf-8") as f:

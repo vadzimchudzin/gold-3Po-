@@ -39,5 +39,7 @@ contextBridge.exposeInMainWorld('goldAgents', Object.freeze({
   update: settings => ipcRenderer.invoke('aegis:agents-update', JSON.parse(JSON.stringify(settings || {}))),
   start: () => ipcRenderer.invoke('aegis:agents-start'),
   stop: () => ipcRenderer.invoke('aegis:agents-stop'),
-  pickFolder: () => ipcRenderer.invoke('aegis:agents-pick-folder')
+  pickFolder: () => ipcRenderer.invoke('aegis:agents-pick-folder'),
+  pickHistory: () => ipcRenderer.invoke('aegis:agents-pick-history'),
+  research: names => ipcRenderer.invoke('aegis:agents-research', { names: Array.isArray(names) ? names.map(String) : [] })
 }));

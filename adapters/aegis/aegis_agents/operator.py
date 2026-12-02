@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/operator.py @ 38a5c09. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/operator.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
 """Telegram operator: talk to the trader from your phone.
 
 Only the Telegram user ids on the whitelist are answered; everyone else gets nothing. Commands
@@ -26,9 +26,12 @@ from typing import Callable, Iterable, List, Optional
 
 from .memory import Memory
 
-SAFE = {"status", "report", "trades", "memory", "pause", "resume", "help"}
+SAFE = {"status", "report", "trades", "memory", "pause", "resume", "help", "research", "lab", "reject", "mood"}
 DANGEROUS = {"flatten": "закрыть ВСЕ позиции и снять все ордера", "reset": "снять остановку по просадке",
-             "apply": "применить исправление кода от агента-ремонтника и перезапустить автотрейдер"}
+             "apply": "применить исправление кода от агента-ремонтника и перезапустить автотрейдер",
+             "promote": "заменить живую стратегию {arg} проверенным кандидатом и перезапустить автотрейдер",
+             "rollback": "вернуть прежнюю версию стратегии {arg} и перезапустить автотрейдер"}
+NEEDS_ARG = {"promote", "rollback", "reject"}
 YES = {"да", "yes", "y", "подтверждаю", "/yes", "/да", "ok", "ок"}
 CONFIRM_FOR = dt.timedelta(minutes=2)
 
@@ -109,6 +112,8 @@ def memory_text(m: Optional[Memory]) -> str:
 
 
 HELP = ("Команды: /status /report /trades /memory /pause /resume /flatten /reset\n"
+        "Исследования: /research [стратегия] /lab /promote <стратегия> /reject <стратегия> /rollback <стратегия>\n"
+        "Настроение толпы: /mood\n"
         "Можно писать или говорить обычными словами, если подключена модель.")
 
 
@@ -121,6 +126,8 @@ class Operator:
         self.memory, self.chat, self.now, self.log = memory, chat, now, log
         self.pending: dict = {}  # user -> (command, expires)
         self.repair = None  # set by the runner
+        self.lab = None
+        self.mood = None  # () -> text
 
     def handle(self, user: int, text: str) -> Optional[str]:
         if int(user) not in self.allowed:
@@ -131,21 +138,25 @@ class Operator:
         p = self.pending.pop(user, None)
         if p and low in YES:
             if self.now() <= p[1]:
-                return self.run(p[0], confirmed=True)
+                return self.run(p[0], confirmed=True, arg=p[2] if len(p) > 2 else "")
             return "Подтверждение опоздало. Повторите команду."
         if text.startswith("/"):
-            cmd = text[1:].split()[0].split("@")[0].lower()
+            parts = text[1:].split()
+            cmd = parts[0].split("@")[0].lower() if parts else ""
             cmd = {"start": "help", "reset_halt": "reset", "close": "flatten"}.get(cmd, cmd)
-            return self.run(cmd, user=user)
+            return self.run(cmd, user=user, arg=" ".join(parts[1:]))
         if p:
             return "Отменено."
         return self.free_text(user, text)
 
-    def run(self, cmd: str, user: Optional[int] = None, confirmed: bool = False) -> str:
+    def run(self, cmd: str, user: Optional[int] = None, confirmed: bool = False, arg: str = "") -> str:
         s = read_status(self.status_path)
+        arg = (arg or "").strip()
+        if cmd in NEEDS_ARG and not arg:
+            return f"Укажите стратегию: /{cmd} <имя>. /lab — список."
         if cmd in DANGEROUS and not confirmed:
-            self.pending[user] = (cmd, self.now() + CONFIRM_FOR)
-            return f"Точно {DANGEROUS[cmd]}? Ответьте «да» в течение 2 минут."
+            self.pending[user] = (cmd, self.now() + CONFIRM_FOR, arg)
+            return f"Точно {DANGEROUS[cmd].format(arg=arg)}? Ответьте «да» в течение 2 минут."
         if cmd == "help":
             return HELP
         if cmd == "status":
@@ -177,6 +188,17 @@ class Operator:
             return "Остановка снята, пик средств начнётся с текущего значения."
         if cmd == "apply":
             return self.repair.apply() if self.repair else "Агент-ремонтник не запущен."
+        if cmd in ("research", "lab", "reject", "promote", "rollback"):
+            if not self.lab:
+                return "Исследователь не настроен: укажите файл истории в разделе «Агенты»."
+            if cmd == "research":
+                return self.lab.start(arg.split() or None, why="по команде")
+            if cmd == "lab":
+                return self.lab.text()
+            self.log(f"telegram: {cmd} {arg}")
+            return getattr(self.lab, cmd)(arg)
+        if cmd == "mood":
+            return self.mood() if self.mood else "Сталкеры не запущены."
         return "Не знаю такой команды.\n" + HELP
 
     def free_text(self, user: int, text: str) -> str:
@@ -186,7 +208,7 @@ class Operator:
         sys_prompt = (
             "Ты оператор автотрейдера золота Aegis. Ты не торгуешь и не прогнозируешь цену. "
             "Ты отвечаешь по-русски коротко, по данным ниже, и можешь выбрать одну команду из списка: "
-            "status, report, trades, memory, pause, resume, flatten, reset, или null. "
+            "status, report, trades, memory, pause, resume, flatten, reset, research, lab, mood, или null. "
             "flatten и reset выбирай только если человек прямо просит закрыть всё или снять стоп. "
             'Ответ строго JSON: {"command": "...|null", "reply": "текст"}.\n\n'
             f"Статус:\n{status_text(s)}\n\nПамять:\n{memory_text(self.memory)}")
@@ -199,8 +221,10 @@ class Operator:
         cmd = d.get("command")
         reply = str(d.get("reply") or "").strip()
         if cmd in DANGEROUS or cmd in SAFE:
+            if cmd in NEEDS_ARG:
+                return reply or HELP
             out = self.run(cmd, user=user)
-            if cmd in ("status", "report", "trades", "memory", "help"):
+            if cmd in ("status", "report", "trades", "memory", "help", "lab", "mood"):
                 return (reply + "\n\n" if reply else "") + out
             return out if cmd in DANGEROUS else (reply or out) if cmd not in ("pause", "resume") else out
         return reply or HELP
