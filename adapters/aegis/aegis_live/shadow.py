@@ -12,6 +12,7 @@ that was open at that moment.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import pathlib
 from typing import Dict, List, Optional
@@ -24,9 +25,11 @@ RESCAN = dt.timedelta(minutes=10)
 
 
 class _One:
-    def __init__(self, cid: str, sleeve, equity: float, folder: pathlib.Path, history: List[Bar]):
-        self.cid, self.file = cid, folder / f"{cid}.result.json"
+    def __init__(self, cid: str, sleeve, equity: float, folder: pathlib.Path, history: List[Bar], spec: str = ""):
+        self.cid, self.file, self.spec = cid, folder / f"{cid}.result.json", spec
         old = _read(self.file)
+        if old.get("spec") != spec:  # results of an earlier, different candidate under this name
+            old = {}
         start = float(old.get("start_equity") or equity)
         self.br = PaperBroker(float(old.get("cash") or start))
         self.br.closed = old.get("closed_raw") or []
@@ -68,6 +71,7 @@ class _One:
     def save(self):
         r = self.result()
         r["cash"] = self.br.cash  # open positions are not kept over a restart
+        r["spec"] = self.spec
         r["closed_raw"] = [dict(c, opened=_iso(c["opened"]), closed=_iso(c["closed"])) for c in self.br.closed]
         tmp = self.file.with_suffix(".tmp")
         tmp.write_text(json.dumps(r, default=str))
@@ -103,17 +107,22 @@ class Shadow:
             if cid not in files:
                 self.runs.pop(cid)
                 self.log(f"shadow: {cid} removed")
+        for p in self.dir.glob("*.result.json"):  # a removed candidate's results must not reach the next one
+            if p.name[: -len(".result.json")] not in files:
+                p.unlink(missing_ok=True)
         self.bad = {k: v for k, v in self.bad.items() if k in files}
         for cid, p in files.items():
             m = p.stat().st_mtime
             if cid in self.runs and self._mtimes.get(cid) == m:
                 continue
             try:
-                sleeve = compile_spec(json.loads(p.read_text(encoding="utf-8")))
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                sleeve = compile_spec(raw)
             except (SpecError, ValueError, OSError) as e:
                 self.bad[cid] = str(e)
                 continue
-            self.runs[cid] = _One(cid, sleeve, self.equity, self.dir, history)
+            digest = hashlib.sha1(json.dumps(raw, sort_keys=True).encode()).hexdigest()[:16]
+            self.runs[cid] = _One(cid, sleeve, self.equity, self.dir, history, digest)
             self._mtimes[cid] = m
             self.bad.pop(cid, None)
             self.log(f"shadow: forward test of {cid} ({sleeve.name}) started")

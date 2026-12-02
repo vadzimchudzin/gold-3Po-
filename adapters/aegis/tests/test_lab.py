@@ -52,6 +52,26 @@ class ShadowTest(unittest.TestCase):
             again.scan(seen)
             self.assertEqual(again.status()[0]["trades"], ref["trades"])
 
+    def test_a_new_candidate_never_inherits_old_results(self):
+        history = flat(dt.datetime(2026, 3, 2, 17, 0), 600)
+        live = breakout_day(dt.datetime(2026, 3, 3, 9, 0))
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "ny_orb15.json"
+            f.write_text(json.dumps(ORB))
+            sh = Shadow(d, 10_000, log=lambda s: None)
+            sh.step(history[-1].t, history)
+            sh.step(live[-1].t, history + live)
+            sh.save()
+            self.assertEqual(sh.status()[0]["trades"], 1)
+            f.write_text(json.dumps(dict(ORB, target={"r": 3.0})))  # research put a different version here
+            again = Shadow(d, 10_000, log=lambda s: None)
+            again.scan(history + live)
+            self.assertEqual(again.status()[0]["trades"], 0)
+            self.assertEqual(again.status()[0]["started"], live[-1].t.isoformat())
+            f.unlink()  # rejected: its results go with it
+            again.scan(history + live)
+            self.assertEqual(list(pathlib.Path(d).iterdir()), [])
+
     def test_broken_candidate_is_reported_not_run(self):
         with tempfile.TemporaryDirectory() as d:
             (pathlib.Path(d) / "bad.json").write_text(json.dumps({"name": "bad"}))
@@ -192,6 +212,20 @@ class LabTest(unittest.TestCase):
     def test_sessions(self):
         self.assertEqual(_sessions("2026-03-02T09:00", "2026-03-09T09:00"), 5)
         self.assertEqual(_sessions(None, "2026-03-09T09:00"), 0)
+
+
+class FreeTextTest(unittest.TestCase):
+    def test_plain_answer_is_shown_and_runs_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            ctl = pathlib.Path(d) / "c.json"
+            op = Operator(pathlib.Path(d) / "s.json", ctl, [1], chat=lambda m: "Всё спокойно, 6 сделок.", log=lambda s: None)
+            self.assertEqual(op.handle(1, "как дела?"), "Всё спокойно, 6 сделок.")
+            op.chat = lambda m: '{"command": "flatten", "reply": "закрываю"}'
+            self.assertIn("Точно", op.handle(1, "закрой всё"))
+            self.assertFalse(ctl.exists())
+            self.assertEqual(op.handle(1, "нет"), "Отменено.")
+            op.chat = lambda m: 1 / 0
+            self.assertIn("Модель не ответила", op.handle(1, "привет"))
 
 
 class StalkerTest(unittest.TestCase):

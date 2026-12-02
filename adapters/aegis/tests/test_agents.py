@@ -125,7 +125,8 @@ class OperatorTest(unittest.TestCase):
         self.assertNotIn("flatten", self.ctl())
         self.assertEqual(self.op.handle(42, "нет"), "Отменено.")
         self.op.chat = lambda m: "not json"
-        self.assertIn("Модель не ответила", self.op.handle(42, "как дела"))
+        self.assertEqual(self.op.handle(42, "как дела"), "not json")  # shown as text, nothing runs
+        self.assertNotIn("flatten", self.ctl())
 
     def test_status_text_flags_stale(self):
         old = (dt.datetime.now(UTC) - dt.timedelta(minutes=10)).isoformat()

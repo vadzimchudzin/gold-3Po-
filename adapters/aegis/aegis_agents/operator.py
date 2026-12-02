@@ -213,11 +213,16 @@ class Operator:
             'Ответ строго JSON: {"command": "...|null", "reply": "текст"}.\n\n'
             f"Статус:\n{status_text(s)}\n\nПамять:\n{memory_text(self.memory)}")
         try:
-            raw = self.chat([{"role": "system", "content": sys_prompt}, {"role": "user", "content": text}])
-            d = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
+            raw = self.chat([{"role": "system", "content": sys_prompt}, {"role": "user", "content": text}]) or ""
         except Exception as e:
             self.log(f"telegram: model failed: {e!r}")
             return "Модель не ответила. Используйте команды:\n" + HELP
+        try:
+            d = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
+            if not isinstance(d, dict):
+                raise ValueError("not an object")
+        except ValueError:  # a model that ignored the JSON format still answered: show it, run nothing
+            return raw.strip()[:3500] or HELP
         cmd = d.get("command")
         reply = str(d.get("reply") or "").strip()
         if cmd in DANGEROUS or cmd in SAFE:
