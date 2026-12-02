@@ -430,6 +430,35 @@ html[data-theme="glass-light"] .footprint-tip{background:rgba(255,255,255,.96)}
 @media(max-width:700px){.strategy-grid{grid-template-columns:1fr}.strategy-grid .alerts-module,.strategy-grid .archive-module{border-left:0!important}.alert-fields{grid-template-columns:1fr}}
 .instrument-strip{gap:24px}
 
+/* Aegis autotrader panel: same module grid as the strategy suite, four columns. */
+.aegis-suite{margin-top:15px}.aegis-grid{grid-template-columns:1.15fr 1fr 1fr 1.25fr}.aegis-accent{font-style:normal;color:var(--gold)}
+.aegis-pill{display:inline-flex;align-items:center;gap:6px;margin-left:8px;vertical-align:middle;font:9px var(--mono);letter-spacing:.08em;border:1px solid var(--line-strong);border-radius:20px;padding:4px 9px;color:var(--muted)}
+.aegis-pill i{width:6px;height:6px;border-radius:50%;background:var(--muted-3)}.aegis-pill b{font-weight:500}
+.aegis-pill[data-tone="ok"]{color:var(--cyan)}.aegis-pill[data-tone="ok"] i{background:var(--cyan);box-shadow:0 0 9px var(--cyan)}
+.aegis-pill[data-tone="warn"]{color:var(--gold)}.aegis-pill[data-tone="warn"] i{background:var(--gold)}
+.aegis-pill[data-tone="bad"]{color:var(--red)}.aegis-pill[data-tone="bad"] i{background:var(--red);box-shadow:0 0 9px var(--red)}
+.aegis-problem{margin:12px 17px 0;padding:9px 11px;border:1px solid #ff808055;background:#ff80801a;border-radius:8px;color:var(--red);font-size:11px}
+.research-button.danger{border-color:#ff808066;color:var(--red)}.research-button.danger:hover:not(:disabled){border-color:var(--red);color:#ffb3b3}
+.aegis-fields{margin-top:12px}.aegis-suite .setup-with-settings{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:10px;color:var(--muted)}
+.aegis-stats{padding:12px 0 6px}
+.aegis-meter{position:relative;height:6px;border-radius:6px;background:var(--surface-4);overflow:hidden;margin:6px 0 4px}
+.aegis-meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--gold),var(--red));border-radius:6px;transition:width .4s ease}
+.aegis-meter span{position:absolute;top:0;bottom:0;width:1px;background:var(--muted)}
+.aegis-sleeve-list{display:flex;flex-direction:column;margin-top:10px}
+.aegis-sleeve{display:flex;align-items:center;gap:9px;padding:9px 2px;border-bottom:1px solid #ffffff10}
+.aegis-sleeve .aegis-dot{width:7px;height:7px;border-radius:2px;flex:none;background:var(--muted-3)}
+.aegis-sleeve.armed .aegis-dot{background:var(--gold);box-shadow:0 0 9px #ffc79966}.aegis-sleeve.long .aegis-dot{background:var(--cyan);box-shadow:0 0 9px #99ffe466}.aegis-sleeve.short .aegis-dot{background:var(--red);box-shadow:0 0 9px #ff808059}
+.aegis-sleeve-info{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}.aegis-sleeve-info strong{font-size:11px;font-weight:600}.aegis-sleeve-info small{font:8px var(--mono);color:var(--muted-2)}
+.aegis-sleeve>b{font:9px var(--mono);font-weight:400;text-align:right;color:var(--muted)}.aegis-sleeve.long>b{color:var(--cyan)}.aegis-sleeve.short>b{color:var(--red)}.aegis-sleeve.armed>b{color:var(--gold)}
+.aegis-positions{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.aegis-position{display:grid;grid-template-columns:auto 1fr;gap:3px 9px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-1)}
+.aegis-position b{font:10px var(--mono)}.aegis-position.long b{color:var(--cyan)}.aegis-position.short b{color:var(--red)}.aegis-position.order b{color:var(--gold)}
+.aegis-position span{font-size:10px;color:var(--text)}.aegis-position small{grid-column:1/-1;font:8px var(--mono);color:var(--muted-2)}
+.aegis-log{margin-top:10px;max-height:210px;overflow:auto;background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+.aegis-log-row{font:9px var(--mono);line-height:1.6;color:var(--muted);border-bottom:1px solid #ffffff08;padding:2px 0;overflow-wrap:anywhere}
+.aegis-log-row:first-child{color:var(--text)}
+@media(max-width:1180px){.aegis-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.aegis-grid{grid-template-columns:1fr}}
 /* ── Terminal design (1.2.1): flat panels, thin borders, market colours ─────────────
    Applies only with data-style="terminal" (Settings → Style); the glass look is the default: no glass, glow, gradients or pill buttons. Canvas colours
    follow the same tokens (app.js reads --cyan/--red/--gold/--comex/--alert). */
@@ -493,3 +522,5 @@ html[data-style="terminal"] ::selection{background:color-mix(in srgb,var(--gold)
 @media(max-width:850px){html[data-style="terminal"] .main-content{padding:0 10px 14px}}
 html[data-style="terminal"][data-theme] .rail-item.on{color:var(--text)}
 html[data-style="terminal"][data-theme] .primary-button,html[data-style="terminal"][data-theme] .research-button.primary{box-shadow:none}
+html[data-style="terminal"] .aegis-pill,html[data-style="terminal"] .aegis-position,html[data-style="terminal"] .aegis-log,html[data-style="terminal"] .aegis-problem{border-radius:4px}
+html[data-style="terminal"] .aegis-sleeve>b,html[data-style="terminal"] .aegis-log-row,html[data-style="terminal"] .aegis-sleeve-info small{font-family:var(--sans);letter-spacing:0;font-size:11px}
