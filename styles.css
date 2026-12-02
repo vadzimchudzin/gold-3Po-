@@ -479,6 +479,12 @@ html[data-theme="glass-light"] .footprint-tip{background:rgba(255,255,255,.96)}
 .studio-row small{color:var(--muted)}
 @media(max-width:1180px){.studio-grid{grid-template-columns:1fr 1fr}.studio-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.studio-grid,.studio-tables{grid-template-columns:1fr}}
+/* Aegis agents */
+.agents-suite{margin-top:15px}.agents-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.agents-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.agents-kicker{margin-top:12px}
+.agents-log{max-height:180px;overflow:auto;font:8px/1.6 var(--mono);white-space:pre-wrap}
+.research-fields .agents-check{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:8px}.research-fields .agents-check input{width:auto;height:auto;min-height:0;padding:0;accent-color:var(--gold)}
+@media(max-width:900px){.agents-grid{grid-template-columns:1fr}}
 /* ── Terminal design (1.2.1): flat panels, thin borders, market colours ─────────────
    Applies only with data-style="terminal" (Settings → Style); the glass look is the default: no glass, glow, gradients or pill buttons. Canvas colours
    follow the same tokens (app.js reads --cyan/--red/--gold/--comex/--alert). */

@@ -33,3 +33,11 @@ contextBridge.exposeInMainWorld('goldStudio', Object.freeze({
   cancel: () => ipcRenderer.invoke('aegis:studio-cancel'),
   pickHistory: () => ipcRenderer.invoke('aegis:studio-pick-history')
 }));
+
+contextBridge.exposeInMainWorld('goldAgents', Object.freeze({
+  state: () => ipcRenderer.invoke('aegis:agents-state'),
+  update: settings => ipcRenderer.invoke('aegis:agents-update', JSON.parse(JSON.stringify(settings || {}))),
+  start: () => ipcRenderer.invoke('aegis:agents-start'),
+  stop: () => ipcRenderer.invoke('aegis:agents-stop'),
+  pickFolder: () => ipcRenderer.invoke('aegis:agents-pick-folder')
+}));

@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/engine.py @ 9d48cc4. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/engine.py @ 38a5c09. Edit it there and run tools/sync-aegis.sh.
 """Trader + risk manager.
 
 The trader turns sleeve intents into orders and manages open positions (OCO cancel, stop and
@@ -106,6 +106,8 @@ class Trader:
         self.book = Book()
         self.control = Control()
         self.events: List[str] = []
+        self.trades: List[dict] = []  # finished trades, newest last, for the trade memory
+        self._seen: dict = {}
         self.last_step: Optional[dt.datetime] = None
         self.last_bar: Optional[dt.datetime] = None
         self.stale_after = dt.timedelta(minutes=5)
@@ -167,6 +169,7 @@ class Trader:
         self._sweep(now)
         self._manage(now)
         self._protect(now)
+        self._record(now)
         price = self.b.price()
         session = session_of(now)
         for s in self.sleeves:
@@ -213,6 +216,31 @@ class Trader:
         for sleeve, ids in list(self.book.pending.items()):
             if ids and not any(i in live for i in ids) and not any(p.sleeve == sleeve for p in pos):
                 self.book.pending.pop(sleeve)
+
+    def _record(self, now):
+        """Note every position that disappeared since the last minute as a finished trade."""
+        live = {p.id: p for p in self.b.positions()}
+        for pid, p in self._seen.items():
+            if pid in live:
+                continue
+            how = None
+            try:
+                how = self.b.closed_trade(pid) if hasattr(self.b, "closed_trade") else None
+            except Exception:
+                how = None
+            how = how or {}
+            sl0 = self.book.plan.get(p.sleeve, {}).get("sl0") if isinstance(self.book.plan.get(p.sleeve), dict) else None
+            t = {"id": pid, "sleeve": p.sleeve, "side": p.side, "lots": p.lots, "entry": p.entry,
+                 "sl": p.sl, "tp": p.tp, "opened": p.opened.isoformat(),
+                 "closed": (how.get("closed") or now).isoformat(), "exit": how.get("exit"),
+                 "pnl": how.get("pnl"), "why": how.get("why", "unknown")}
+            if sl0:
+                t["sl0"] = sl0
+            self.trades.append(t)
+            del self.trades[:-200]
+            pnl = f"{t['pnl']:+.2f}" if t["pnl"] is not None else "?"
+            self._say(now, f"{p.sleeve}: trade {pid} closed ({t['why']}), P/L {pnl}")
+        self._seen = live
 
     def _protect(self, now):
         """Every position must carry a stop. One without (a restart lost its plan, the broker
@@ -382,6 +410,7 @@ class Trader:
             "orders": [asdict(o) for o in self.b.orders()],
             "positions": [dict(asdict(p), opened=p.opened.isoformat()) for p in self.b.positions()],
             "events": self.events[-60:],
+            "trades": self.trades[-50:],
         }
 
     # ---------------------------------------------------------------- report

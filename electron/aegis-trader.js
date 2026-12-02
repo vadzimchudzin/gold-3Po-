@@ -167,6 +167,18 @@ export function createAegisTrader({ command, args = [], cwd, dataDir, strategies
       setTimer(() => { if (isAlive(target) && !prefs.wanted) { try { process.kill(target); } catch { /* gone */ } } }, stopWaitMs);
       return state();
     },
+    // Asked by the repair agent: end the process and start it again. Open trades keep their
+    // stops on the account and the new process picks them up.
+    restart(reason = '') {
+      if (!prefs.wanted) return state();
+      log(`restart: ${reason}`);
+      clearTimer(timer); timer = null;
+      if (running()) { try { process.kill(pid); } catch { /* gone already */ } }
+      if (child) child = null;
+      pid = null; restarts = 0;
+      schedule();
+      return state();
+    },
     pause(paused) { control.paused = paused === true; sendControl(); return state(); },
     flatten() { sendControl({ flatten: true }); return state(); },
     resetHalt() { sendControl({ reset_halt: true }); return state(); }

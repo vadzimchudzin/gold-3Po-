@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, screen, session, shell, Tray } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { createMt5Session } from './mt5-session.js';
 import { createUpdater } from './updater.js';
@@ -6,6 +6,7 @@ import { BUILD } from './build-info.js';
 import { workerPath } from './mt5-runtime.js';
 import { createAegisTrader, traderPath } from './aegis-trader.js';
 import { createAegisStudio } from './aegis-studio.js';
+import { createAegisAgents } from './aegis-agents.js';
 import { installMt5Integration } from './mt5-integration.js';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, appendFileSync, readdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -59,6 +60,7 @@ let quitReady = false;
 let mt5;
 let aegis;
 let studio;
+let agents;
 let mt5ConnectTask = null;
 let marketIngestToken;
 let localApiPort = null;
@@ -185,7 +187,28 @@ function registerAegisIpc() {
     });
     return r.canceled ? null : r.filePaths[0];
   });
+  const secure = safeStorage.isEncryptionAvailable();
+  agents = createAegisAgents({
+    command: traderCommand,
+    args: app.isPackaged ? [] : ['-3.10', 'aegis_trader.py'],
+    cwd: aegisDir,
+    dataDir: app.getPath('userData'),
+    trader: aegis,
+    encrypt: text => (secure ? `enc:${safeStorage.encryptString(text).toString('base64')}` : text),
+    decrypt: text => (text.startsWith('enc:') ? safeStorage.decryptString(Buffer.from(text.slice(4), 'base64')) : text),
+    log: message => bridgeLog('agents', message)
+  });
+  handle('agents-state', () => agents.state());
+  handle('agents-update', value => agents.update(value));
+  handle('agents-start', () => agents.start());
+  handle('agents-stop', () => agents.stop());
+  handle('agents-pick-folder', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Папка памяти сделок', properties: ['openDirectory', 'createDirectory'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
   try { aegis.resume(); } catch (error) { bridgeLog('aegis', `resume failed: ${error?.message || error}`); }
+  try { agents.resume(); } catch (error) { bridgeLog('agents', `resume failed: ${error?.message || error}`); }
+  app.on('will-quit', () => agents?.shutdown());
 }
 
 async function repairMt5Integration() {

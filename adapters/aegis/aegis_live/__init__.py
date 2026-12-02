@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/__init__.py @ 9d48cc4. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/__init__.py @ 38a5c09. Edit it there and run tools/sync-aegis.sh.
 """Autonomous gold trader: the five validated catalog sleeves plus a risk manager.
 
     python -m aegis_live --broker mt5 --login ... --server RoboForex-Demo   # live / demo
