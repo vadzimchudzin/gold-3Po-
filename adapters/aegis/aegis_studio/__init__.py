@@ -1,2 +1,2 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/__init__.py @ 2d0245e. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/__init__.py @ 9d48cc4. Edit it there and run tools/sync-aegis.sh.
 """Strategy Studio: strategy files, the editor schema and the backtest that runs them."""

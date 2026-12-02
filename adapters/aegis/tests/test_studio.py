@@ -147,17 +147,13 @@ class Magic(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
-    def test_backtest_cli_on_a_parquet(self):
+    def test_backtest_cli_on_a_csv(self):
         import tempfile
 
-        import pandas as pd
-
         bars = walk(12)
-        df = pd.DataFrame({"o": [b.o for b in bars], "h": [b.h for b in bars], "l": [b.l for b in bars],
-                           "c": [b.c for b in bars]}, index=pd.DatetimeIndex([b.t for b in bars]))
         with tempfile.TemporaryDirectory() as t:
-            p = pathlib.Path(t) / "m1.parquet"
-            df.to_parquet(p)
+            p = pathlib.Path(t) / "m1.csv"
+            p.write_text("time,o,h,l,c\n" + "".join(f"{b.t:%Y-%m-%d %H:%M},{b.o},{b.h},{b.l},{b.c}\n" for b in bars))
             out = pathlib.Path(t) / "r.json"
             self.assertEqual(backtest.main(["--strategies", str(STRAT), "--bars", str(p), "--json", str(out)]), 0)
             r = json.loads(out.read_text())
