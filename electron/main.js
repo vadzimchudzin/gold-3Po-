@@ -4,6 +4,7 @@ import { createMt5Session } from './mt5-session.js';
 import { createUpdater } from './updater.js';
 import { BUILD } from './build-info.js';
 import { workerPath } from './mt5-runtime.js';
+import { createAegisTrader, traderPath } from './aegis-trader.js';
 import { installMt5Integration } from './mt5-integration.js';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, appendFileSync, readdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -55,6 +56,7 @@ let isClosingServer = false;
 let isQuitting = false;
 let quitReady = false;
 let mt5;
+let aegis;
 let mt5ConnectTask = null;
 let marketIngestToken;
 let localApiPort = null;
@@ -130,6 +132,34 @@ function registerMt5Ipc() {
   });
   handleUpdate('check', () => updater.check());
   handleUpdate('apply', () => updater.apply());
+}
+
+// The Aegis autotrader: the five validated gold sleeves and their risk manager, attached to the
+// same already-authorized MT5 terminal. It is a separate process, so it keeps trading while the
+// window is closed; the app starts, watches and commands it.
+function registerAegisIpc() {
+  const aegisDir = app.isPackaged ? process.resourcesPath : fileURLToPath(new URL('../adapters/aegis/', import.meta.url));
+  aegis = createAegisTrader({
+    command: app.isPackaged ? traderPath(process.resourcesPath) : 'py.exe',
+    args: app.isPackaged ? [] : ['-3.10', '-m', 'aegis_live'],
+    cwd: aegisDir,
+    dataDir: userDataPath,
+    log: message => bridgeLog('aegis', message)
+  });
+  const handle = (name, callback) => ipcMain.handle(`aegis:${name}`, (event, value) => {
+    const frame = event.senderFrame;
+    if (isQuitting || event.sender !== mainWindow?.webContents || !frame || frame.parent || new URL(frame.url).origin !== localOrigin) {
+      throw new Error('Запрос к автотрейдеру отклонён.');
+    }
+    return callback(value && typeof value === 'object' ? value : {});
+  });
+  handle('state', () => aegis.state());
+  handle('start', options => aegis.start(options));
+  handle('stop', () => aegis.stop());
+  handle('pause', ({ paused }) => aegis.pause(paused === true));
+  handle('flatten', () => aegis.flatten());
+  handle('reset-halt', () => aegis.resetHalt());
+  try { aegis.resume(); } catch (error) { bridgeLog('aegis', `resume failed: ${error?.message || error}`); }
 }
 
 async function repairMt5Integration() {
@@ -489,6 +519,7 @@ async function bootstrap() {
 
   const splashStartedAt = showSplash();
   registerMt5Ipc();
+  registerAegisIpc();
   createTray();
   await createMainWindow(splashStartedAt);
   // On every launch, attach only to the already-authorized running terminal and repair

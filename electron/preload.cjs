@@ -13,3 +13,12 @@ contextBridge.exposeInMainWorld('goldUpdates', Object.freeze({
   check: () => ipcRenderer.invoke('updates:check'),
   apply: () => ipcRenderer.invoke('updates:apply')
 }));
+
+contextBridge.exposeInMainWorld('goldAegis', Object.freeze({
+  state: () => ipcRenderer.invoke('aegis:state'),
+  start: options => ipcRenderer.invoke('aegis:start', options && typeof options === 'object' ? { ...options } : {}),
+  stop: () => ipcRenderer.invoke('aegis:stop'),
+  pause: paused => ipcRenderer.invoke('aegis:pause', { paused: paused === true }),
+  flatten: () => ipcRenderer.invoke('aegis:flatten'),
+  resetHalt: () => ipcRenderer.invoke('aegis:reset-halt')
+}));
