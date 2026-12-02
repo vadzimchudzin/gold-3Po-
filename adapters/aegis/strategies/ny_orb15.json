@@ -1,0 +1,30 @@
+{
+  "name": "ny_orb15",
+  "sizing": {
+    "risk_pct": 0.27
+  },
+  "days": [
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat",
+    "sun"
+  ],
+  "entry": {
+    "type": "range_breakout",
+    "range": {
+      "from": "09:30",
+      "to": "09:45"
+    }
+  },
+  "stop": {
+    "type": "range_opposite"
+  },
+  "target": {
+    "r": 2.0
+  },
+  "cancel_entries_at": "12:00",
+  "exit_at": "16:00"
+}

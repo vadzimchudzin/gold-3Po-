@@ -13,7 +13,7 @@ test('liquidity zone rows are wired to selection and workspace reset clears sele
 
 test('live feed status client uses same-origin health and SSE endpoints',async()=>{const client=await readFile(new URL('./market-client.js',import.meta.url),'utf8');assert.match(html,/id="apiStatus"/);assert.match(html,/id="mt5Status"/);assert.match(html,/id="comexStatus"/);assert.match(client,/fetch\('\/health'/);assert.match(client,/new EventSource\('\/v1\/stream'/);assert.match(client,/window\.setInterval\(refreshHealth,\s*5000\)/);});
 
-test('strategy signals, alerts and the tick history are wired; backtests are gone',async()=>{
+test('strategy signals, alerts and the tick history are wired; replay backtests stay out of the analysis side',async()=>{
  const strategy=await readFile(new URL('./strategy-client.js',import.meta.url),'utf8');
  const alerts=await readFile(new URL('./alerts-client.js',import.meta.url),'utf8');
  const archive=await readFile(new URL('./archive-client.js',import.meta.url),'utf8');
@@ -25,7 +25,10 @@ test('strategy signals, alerts and the tick history are wired; backtests are gon
  assert.match(strategy,/\/v1\/market\/signals/);
  assert.match(archive,/bridge\.archive\(/);
  for(const gone of ['replayFrom','runBacktest','calculateRisk','findAnalogues','backtestSummary','riskResult'])assert.ok(!html.includes('id="'+gone+'"'),'Backtest/replay control must be gone: '+gone);
- assert.doesNotMatch(html,/бэктест/i);
+ // Backtests live only in the Aegis strategy studio, on the trader's own engine.
+ const analysis=html.replace(/<section class="panel research-suite studio-suite"[^]*?<\/section>\s*<\/div><\/section>(?=<footer)/,'');
+ assert.ok(analysis.length<html.length,'studio section not found');
+ assert.doesNotMatch(analysis,/бэктест/i);
 });
 
 test('Vesper palette is applied consistently',()=>{

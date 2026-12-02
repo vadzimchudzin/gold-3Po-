@@ -35,7 +35,7 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
 }
 
-export function createAegisTrader({ command, args = [], cwd, dataDir, log = () => {}, spawn = nodeSpawn,
+export function createAegisTrader({ command, args = [], cwd, dataDir, strategiesDir = null, log = () => {}, spawn = nodeSpawn,
   now = () => Date.now(), isAlive = alive, staleMs = 150_000, restartMs = [5_000, 15_000, 60_000, 300_000],
   stopWaitMs = 90_000, setTimer = setTimeout, clearTimer = clearTimeout }) {
   mkdirSync(dataDir, { recursive: true });
@@ -58,6 +58,7 @@ export function createAegisTrader({ command, args = [], cwd, dataDir, log = () =
     return [...args, '--broker', 'mt5', '--status', files.status, '--control', files.control,
       '--state', files.state, '--scale', String(prefs.scale), '--max-dd', String(prefs.maxDd),
       '--daily-loss', String(prefs.dailyLoss), '--max-spread', String(prefs.maxSpread),
+      ...(strategiesDir ? ['--strategies', strategiesDir] : []),
       ...(prefs.allowReal ? ['--allow-real'] : [])];
   }
 

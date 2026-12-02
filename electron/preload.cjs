@@ -22,3 +22,14 @@ contextBridge.exposeInMainWorld('goldAegis', Object.freeze({
   flatten: () => ipcRenderer.invoke('aegis:flatten'),
   resetHalt: () => ipcRenderer.invoke('aegis:reset-halt')
 }));
+
+contextBridge.exposeInMainWorld('goldStudio', Object.freeze({
+  list: () => ipcRenderer.invoke('aegis:studio-list'),
+  save: (strategy, previous) => ipcRenderer.invoke('aegis:studio-save', { strategy: JSON.parse(JSON.stringify(strategy)), previous: previous || null }),
+  remove: name => ipcRenderer.invoke('aegis:studio-remove', { name: String(name) }),
+  backtest: options => ipcRenderer.invoke('aegis:studio-backtest', JSON.parse(JSON.stringify(options || {}))),
+  progress: () => ipcRenderer.invoke('aegis:studio-progress'),
+  last: () => ipcRenderer.invoke('aegis:studio-last'),
+  cancel: () => ipcRenderer.invoke('aegis:studio-cancel'),
+  pickHistory: () => ipcRenderer.invoke('aegis:studio-pick-history')
+}));

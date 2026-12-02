@@ -176,7 +176,7 @@ function bind() {
   $('openSettings')?.addEventListener('click', open);
 
   // Navigation rail.
-  const targets = { top: null, levels: '.levels-panel', footprint: '.footprint-panel', research: '.strategy-suite', aegis: '.aegis-suite' };
+  const targets = { top: null, levels: '.levels-panel', footprint: '.footprint-panel', research: '.strategy-suite', aegis: '.aegis-suite', studio: '.studio-suite' };
   $('railNav')?.addEventListener('click', e => {
     const b = e.target.closest('.rail-item'); if (!b) return;
     const go = b.dataset.go;

@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/broker.py @ a004c11. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/broker.py @ 2d0245e. Edit it there and run tools/sync-aegis.sh.
 """Brokers the trader can drive: PaperBroker (simulated fills on 1-minute bars, same rules as the
 backtest) and MT5Broker (a MetaTrader 5 terminal, for the RoboForex demo or live account).
 
@@ -19,8 +19,28 @@ MAGIC_BASE = 26120200
 SLEEVE_IDS = {"asia": 1, "london_range": 2, "london_30m": 3, "ny_orb15": 4, "williams": 5}
 
 
+def sleeve_id(name: str) -> int:
+    """Stable id 10..99 for a strategy-file name (the five original sleeves keep 1..5)."""
+    import zlib
+
+    return SLEEVE_IDS.get(name) or 10 + zlib.crc32(name.encode()) % 90
+
+
+def register(names) -> None:
+    """Give every strategy a magic number before trading; two names on one number is an error,
+    because the trader would then mistake one strategy's orders for the other's."""
+    seen = {}
+    for n in names:
+        i = sleeve_id(n)
+        if i in seen and seen[i] != n:
+            raise ValueError(f"strategies {seen[i]!r} and {n!r} share magic {MAGIC_BASE + i}; rename one")
+        seen[i] = n
+    for n, i in ((v, k) for k, v in seen.items()):
+        SLEEVE_IDS.setdefault(n, i)
+
+
 def magic(sleeve: str) -> int:
-    return MAGIC_BASE + SLEEVE_IDS.get(sleeve, 9)
+    return MAGIC_BASE + sleeve_id(sleeve)
 
 
 @dataclass

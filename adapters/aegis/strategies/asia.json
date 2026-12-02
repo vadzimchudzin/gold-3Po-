@@ -1,0 +1,21 @@
+{
+  "name": "asia",
+  "sizing": {
+    "notional_x": 0.83
+  },
+  "days": [
+    "tue",
+    "wed",
+    "thu",
+    "fri"
+  ],
+  "entry": {
+    "type": "market",
+    "at": "18:05",
+    "side": "long"
+  },
+  "stop": {
+    "type": "none"
+  },
+  "exit_at": "02:00"
+}

@@ -1,0 +1,27 @@
+{
+  "name": "williams",
+  "sizing": {
+    "risk_pct": 0.32
+  },
+  "days": [
+    "mon",
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat",
+    "sun"
+  ],
+  "entry": {
+    "type": "volatility_breakout",
+    "at": "18:05",
+    "k": 0.5
+  },
+  "stop": {
+    "type": "entry_open"
+  },
+  "target": {
+    "r": 0
+  },
+  "exit_at": "16:30"
+}
