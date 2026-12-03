@@ -1,5 +1,7 @@
 // Aegis agents panel: settings and state of the agents process through the desktop bridge.
 import { agentsView, formToUpdate } from './agents-view.js';
+import { feedCheckText, gauge, ratedRows, sourceChips, sparkline, swarmScene, swarmStatus } from './swarm-view.js';
+import { mountSwarm } from './swarm-canvas.js';
 
 const bridge = window.goldAgents;
 const $ = id => document.getElementById(id);
@@ -19,7 +21,47 @@ function fill(s) {
   $('agentsHistoryName').textContent = s.researchBars ? s.researchBars.split(/[\\/]/).pop() : 'не выбран';
 }
 
+let canvas = null;
+const toneClass = t => (t === 'up' ? 'buy-text' : t === 'down' ? 'sell-text' : '');
+
+function renderSwarm(st) {
+  const sw = st?.status?.swarm || null;
+  const enabled = st?.settings?.stalkers === true;
+  const running = Boolean(st?.running) && Boolean(st?.fresh);
+  if (!canvas && $('swarmCanvas') && typeof ResizeObserver === 'function') canvas = mountSwarm($('swarmCanvas'));
+  canvas?.set(swarmScene(sw, { enabled, running }));
+  const status = swarmStatus(sw, { enabled, running });
+  const pill = $('swarmPill'); pill.textContent = status.text; pill.dataset.tone = status.tone || 'flat';
+  $('swarmDetail').textContent = status.detail;
+  const tg = $('swarmToggle'); tg.textContent = enabled ? 'Выключить рой' : 'Включить рой'; tg.setAttribute('aria-pressed', String(enabled));
+  $('swarmNow').disabled = !enabled || !running || Boolean(sw?.busy);
+  $('swarmNow').textContent = sw?.busy ? 'Собирают…' : 'Собрать сейчас';
+  const last = (sw?.history || []).filter(p => p?.impact != null || p?.tone != null).slice(-1)[0];
+  const g = gauge(last ? (last.impact ?? last.tone) : st?.status?.mood?.stalker_impact_24h);
+  $('swarmScore').textContent = g.text; $('swarmScore').className = toneClass(g.tone);
+  $('swarmNeedle').style.left = `${(g.pct * 100).toFixed(1)}%`; $('swarmNeedle').dataset.tone = g.tone;
+  $('swarmWord').textContent = last && last.impact == null && last.tone != null ? `${g.word} (тон новостей, без модели)` : g.word;
+  const sp = sparkline(sw?.history);
+  $('swarmSpark').querySelector('path').setAttribute('d', sp.path);
+  $('swarmSpark').classList.toggle('empty', !sp.path);
+  const rated = $('swarmRated'); rated.replaceChildren();
+  const rows = ratedRows(sw?.rated, 6);
+  if (!rows.length) rated.append(el('div', 'research-meta', !enabled ? 'Рой выключен.' : st?.settings?.modelName ? 'Оценок пока нет: ждём новые новости.' : 'Оценки появятся, когда подключена модель (блок 04).'));
+  for (const r of rows) {
+    const row = el('div', 'swarm-story'); row.title = r.why ? `${r.why}${r.by ? ` · ${r.by}` : ''}` : r.by;
+    row.append(el('b', `swarm-chip ${r.tone}`, r.chip), el('span', '', r.title));
+    rated.append(row);
+  }
+  const box = $('swarmSources'); box.replaceChildren();
+  for (const c of sourceChips(sw)) {
+    const chip = el('span', `swarm-source ${c.tone}`); chip.title = c.title;
+    chip.append(el('i', `dot ${c.tone}`), el('span', '', c.label), el('b', '', c.text));
+    box.append(chip);
+  }
+}
+
 function render(st) {
+  renderSwarm(st);
   const v = agentsView(st);
   if (!filled && st?.settings) { fill(st.settings); filled = true; }
   const stats = $('agentsStats'); stats.replaceChildren();
@@ -59,12 +101,13 @@ if ($('agentsSuite')) {
   if (!bridge) {
     render({ settings: {}, running: false });
     const p = $('agentsProblem'); p.hidden = false; p.textContent = 'Агенты работают в настольном приложении GOLD-3Po.';
-    for (const id of ['agentsStart', 'agentsSave', 'agentsFolder', 'agentsHistory', 'agentsResearch']) $(id).disabled = true;
+    for (const id of ['agentsStart', 'agentsSave', 'agentsFolder', 'agentsHistory', 'agentsResearch', 'swarmNow', 'swarmToggle', 'swarmCheck']) $(id).disabled = true;
   } else {
     $('agentsSave').addEventListener('click', () => act(async () => {
       const st = await bridge.update(formToUpdate(values()));
       for (const f of forms()) for (const x of f.elements) if (x.type === 'password') x.value = '';
       filled = false; $('agentsSaved').textContent = 'сохранено';
+      setTimeout(() => { $('agentsSaved').textContent = ''; }, 3000);
       return st;
     }));
     $('agentsStart').addEventListener('click', () => act(() => bridge.start()));
@@ -82,7 +125,21 @@ if ($('agentsSuite')) {
       return bridge.update({ researchBars: file });
     }));
     $('agentsResearch').addEventListener('click', () => act(() => bridge.research([])));
+    $('swarmNow').addEventListener('click', () => act(() => bridge.swarmNow()));
+    $('swarmToggle').addEventListener('click', () => act(async () => {
+      const on = $('swarmToggle').getAttribute('aria-pressed') !== 'true';
+      const st = await bridge.swarmToggle(on);
+      $('agentsStalk').elements.stalkers.checked = on;
+      return st;
+    }));
+    $('swarmCheck').addEventListener('click', async () => {
+      const out = $('swarmCheckResult'), btn = $('swarmCheck');
+      $('swarmSettings').open = true; out.hidden = false; out.textContent = 'Проверяю ленты…'; btn.disabled = true;
+      try { out.textContent = feedCheckText(await bridge.checkFeeds($('agentsStalk').elements.feeds.value)); }
+      catch (error) { out.textContent = String(error?.message || error).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
+      finally { btn.disabled = false; }
+    });
     const tick = () => act(() => bridge.state());
-    tick(); setInterval(tick, 5000);
+    tick(); setInterval(tick, 3000);
   }
 }

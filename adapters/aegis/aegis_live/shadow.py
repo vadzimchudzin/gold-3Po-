@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/shadow.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/shadow.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
 """Forward test of candidate strategies on the live minute bars, with no orders on the account.
 
 The research agent puts a candidate file into the shadow folder. The trader runs each file in it

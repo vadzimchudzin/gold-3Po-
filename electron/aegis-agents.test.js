@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createAegisAgents, parseFeeds } from './aegis-agents.js';
 
-function setup() {
+function setup(fetch) {
   const dir = mkdtempSync(path.join(tmpdir(), 'agents-'));
   const spawned = [], restarts = [], timers = [];
   const trader = { files: { status: path.join(dir, 's.json'), control: path.join(dir, 'c.json'), log: path.join(dir, 't.log') }, restart: r => restarts.push(r) };
@@ -15,7 +15,7 @@ function setup() {
     spawned.push({ argv, config: JSON.parse(readFileSync(argv[argv.length - 1], 'utf8')) });
     return c;
   };
-  const a = createAegisAgents({ command: 'trader', cwd: dir, dataDir: dir, trader, spawn,
+  const a = createAegisAgents({ command: 'trader', cwd: dir, dataDir: dir, trader, spawn, fetch,
     strategiesDir: path.join(dir, 'strategies'), shadowDir: path.join(dir, 'shadow'),
     encrypt: s => `E(${s})`, decrypt: s => s.slice(2, -1), setTimer: (f, ms) => timers.push([f, ms]), clearTimer: () => {} });
   return { a, dir, spawned, restarts, timers };
@@ -87,4 +87,35 @@ test('research and stalker settings reach the agents process', () => {
 
 test('feeds parse', () => {
   assert.deepEqual(parseFeeds('https://a.io/rss\n\n my feed https://b.io/x'), { user_a_io: 'https://a.io/rss', user_my_feed: 'https://b.io/x' });
+});
+
+test('swarm: run now needs running agents and the swarm on; toggle switches it and restarts the agents', () => {
+  const { a, dir, spawned } = setup();
+  assert.throws(() => a.swarmNow(), /запустите/);
+  a.start();
+  assert.throws(() => a.swarmNow(), /выключен/);
+  a.swarmToggle(true);
+  assert.equal(a.state().settings.stalkers, true);
+  assert.equal(spawned.length, 2, 'the agents restart with the swarm on');
+  assert.ok(spawned[1].config.stalkers);
+  assert.equal(spawned[1].config.swarm_request, path.join(dir, 'aegis-swarm-request.json'));
+  a.swarmNow();
+  assert.ok(existsSync(path.join(dir, 'aegis-swarm-request.json')));
+  a.swarmToggle(false);
+  assert.equal(spawned[2].config.stalkers, null);
+});
+
+test('swarm: feed check reports HTTP errors, non-RSS pages, timeouts and item counts', async () => {
+  const pages = {
+    'https://ok.example/rss': { ok: true, status: 200, text: async () => '<rss><item>a</item><item>b</item></rss>' },
+    'https://gone.example/rss': { ok: false, status: 404, text: async () => '' },
+    'https://html.example/': { ok: true, status: 200, text: async () => '<html>hi</html>' }
+  };
+  const fetch = async url => { if (url.includes('down')) throw new Error('ECONNREFUSED'); return pages[url]; };
+  const { a } = setup(fetch);
+  const r = await a.checkFeeds('good https://ok.example/rss\nkitco https://gone.example/rss\nhtml https://html.example/\nhttps://down.example/x');
+  assert.deepEqual(r.map(x => [x.name, x.ok, x.text]), [
+    ['good', true, '2 новостей'], ['kitco', false, 'ошибка 404'], ['html', false, 'не RSS: новостей не найдено'],
+    ['down_example', false, 'нет связи: ECONNREFUSED']]);
+  await assert.rejects(() => a.checkFeeds('bad ftp://x'), /http/);
 });

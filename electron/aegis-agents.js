@@ -42,7 +42,7 @@ const ids = text => String(text || '').split(/[\s,;]+/).filter(Boolean).map(Numb
 
 export function createAegisAgents({ command, args = [], cwd, dataDir, trader, strategiesDir = null, shadowDir = null,
   encrypt = s => s, decrypt = s => s,
-  spawn = nodeSpawn, log = () => {}, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, staleMs = 120_000 }) {
+  spawn = nodeSpawn, fetch: fetchUrl = globalThis.fetch, log = () => {}, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, staleMs = 120_000 }) {
   mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
   const files = {
     settings: path.join(dataDir, 'aegis-agents-settings.json'),
@@ -50,6 +50,7 @@ export function createAegisAgents({ command, args = [], cwd, dataDir, trader, st
     status: path.join(dataDir, 'aegis-agents.json'),
     restart: path.join(dataDir, 'aegis-restart.json'),
     labRequest: path.join(dataDir, 'aegis-lab-request.json'),
+    swarmRequest: path.join(dataDir, 'aegis-swarm-request.json'),
     log: path.join(dataDir, 'logs', 'aegis-agents.log')
   };
   const stored = readJson(files.settings) || {};
@@ -104,6 +105,7 @@ export function createAegisAgents({ command, args = [], cwd, dataDir, trader, st
         every_days: Number(settings.researchEvery), demo_sessions: Number(settings.demoSessions), cost: 0.12
       } : null,
       lab_request: files.labRequest,
+      swarm_request: files.swarmRequest,
       stalkers: settings.stalkers ? {
         dir: path.join(settings.memoryDir || dataDir, 'sentiment'), every_min: Number(settings.stalkersEvery),
         count: Number(settings.stalkersCount), feeds: parseFeeds(settings.feeds),
@@ -170,6 +172,34 @@ export function createAegisAgents({ command, args = [], cwd, dataDir, trader, st
       if (!settings.researchBars) throw new Error('Выберите файл истории минуток для исследователя.');
       writeJson(files.labRequest, { at: new Date(now()).toISOString(), names: Array.isArray(names) ? names.map(String) : [] });
       return state();
+    },
+    swarmNow() {
+      if (!child) throw new Error('Сначала запустите агентов.');
+      if (!settings.stalkers) throw new Error('Рой выключен: включите его.');
+      writeJson(files.swarmRequest, { at: new Date(now()).toISOString() });
+      return state();
+    },
+    // Turn the swarm on or off at once; the agents restart with the new setting if they run.
+    swarmToggle(on) { return update({ stalkers: on === true }); },
+    // Check every feed the person typed (or the saved ones): HTTP status and how many items it gives.
+    async checkFeeds(text = settings.feeds) {
+      const feeds = parseFeeds(text);
+      const one = async ([key, url]) => {
+        const name = key.replace(/^user_/, '');
+        try {
+          const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+          const t = ctl ? setTimer(() => ctl.abort(), 15_000) : null;
+          const r = await fetchUrl(url, { redirect: 'follow', signal: ctl?.signal, headers: { 'User-Agent': 'Mozilla/5.0 Aegis-stalker' } });
+          if (t) clearTimer(t);
+          if (!r.ok) return { name, url, ok: false, text: `ошибка ${r.status}` };
+          const body = await r.text();
+          const items = (body.match(/<item[\s>]/gi) || body.match(/<entry[\s>]/gi) || []).length;
+          return items ? { name, url, ok: true, items, text: `${items} новостей` } : { name, url, ok: false, text: 'не RSS: новостей не найдено' };
+        } catch (error) {
+          return { name, url, ok: false, text: error?.name === 'AbortError' ? 'нет ответа 15 с' : `нет связи: ${error?.message || error}` };
+        }
+      };
+      return Promise.all(Object.entries(feeds).map(one));
     },
     stop() { settings.wanted = false; save(); kill(); return state(); },
     shutdown() { clearTimer(watch); watch = null; kill(); }

@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/__main__.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/__main__.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
 """Run the autonomous trader.
 
 Demo / live (Windows with the MetaTrader 5 terminal installed and logged in, or pass the login):

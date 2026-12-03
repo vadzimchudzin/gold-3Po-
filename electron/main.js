@@ -206,6 +206,9 @@ function registerAegisIpc() {
   handle('agents-start', () => agents.start());
   handle('agents-stop', () => agents.stop());
   handle('agents-research', value => agents.research(value.names));
+  handle('agents-swarm-now', () => agents.swarmNow());
+  handle('agents-swarm-toggle', value => agents.swarmToggle(value?.on === true));
+  handle('agents-check-feeds', value => agents.checkFeeds(typeof value?.text === 'string' ? value.text : undefined));
   handle('agents-pick-history', async () => {
     const r = await dialog.showOpenDialog(mainWindow, {
       title: 'История XAUUSD M1 для исследователя', properties: ['openFile'],

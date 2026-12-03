@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/stalkers.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/stalkers.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
 """Stalker swarm: many small collectors that read the public crowd around gold, in parallel.
 
 Every source runs in its own thread: CFTC positioning (COT), Fed-decision odds on Polymarket,
@@ -12,6 +12,7 @@ in memory. It does not open, close or size anything.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -42,11 +43,14 @@ def swarm(store: Store, extra_feeds: Optional[Dict[str, str]] = None, chat: Opti
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futs = {k: pool.submit(fn) for k, fn in jobs.items()}
     got = {}
+    report["sources"] = {}
     for k, f in futs.items():
         try:
             got[k] = f.result()
+            report["sources"][k] = {"ok": True, "n": len(got[k] or [])}
         except Exception as e:  # one dead source never stops the swarm
             report["errors"][k] = f"{type(e).__name__}: {e}"[:200]
+            report["sources"][k] = {"ok": False, "n": 0, "error": report["errors"][k]}
     if got.get("cot"):
         known = store.seen_keys("cot", "report_date")
         report["saved"]["cot"] = store.append("cot", [r for r in got["cot"] if r["report_date"] not in known], seen_at)
@@ -62,6 +66,7 @@ def swarm(store: Store, extra_feeds: Optional[Dict[str, str]] = None, chat: Opti
     if chat and stalkers > 0 and fresh:
         rated = rate(chat, fresh[:MAX_RATED], stalkers)
         report["saved"]["stalker"] = store.append("stalker", rated, seen_at)
+        report["rated"] = rated
     index = build_index(store, seen_at)
     store.append("index", [index], seen_at)
     report["index"] = index
@@ -73,7 +78,8 @@ def rate(chat: Callable, stories: List[dict], stalkers: int) -> List[dict]:
     n = max(1, min(stalkers, len(stories)))
     parts = [stories[i::n] for i in range(n)]
 
-    def one(part: List[dict]) -> List[dict]:
+    def one(job) -> List[dict]:
+        by, part = job
         lines = "\n".join(f"{i}. {s['title']}" for i, s in enumerate(part))
         prompt = ("Оцени каждый заголовок: как он повлияет на цену золота в ближайшие сутки. "
                   "-2 сильно вниз, -1 вниз, 0 не влияет, 1 вверх, 2 сильно вверх. "
@@ -91,11 +97,11 @@ def rate(chat: Callable, stories: List[dict], stalkers: int) -> List[dict]:
                 continue
             if 0 <= i < len(part) and -2 <= v <= 2:
                 out.append({"story": part[i]["story"], "title": part[i]["title"][:200], "impact": v,
-                            "why": str(it.get("why", ""))[:120]})
+                            "why": str(it.get("why", ""))[:120], "by": by + 1})
         return out
 
     with ThreadPoolExecutor(max_workers=n) as pool:
-        return [r for res in pool.map(one, parts) for r in res]
+        return [r for res in pool.map(one, enumerate(parts)) for r in res]
 
 
 def context_at(store: Store, when) -> dict:
@@ -126,3 +132,55 @@ def index_text(row: dict) -> str:
     if row.get("crowded"):
         out.append("Перекос толпы: " + ", ".join(row["crowded"]))
     return "\n".join(out)
+
+
+HISTORY = 48
+RATED_SHOWN = 30
+
+
+class SwarmView:
+    """What the app draws for the swarm: every source with its last result, the stalkers' latest
+    ratings and the recent index. Kept in memory by the agents process, written into its status."""
+
+    def __init__(self, store: Optional[Store] = None, every_min: float = 30, count: int = 4):
+        self.every_min, self.count = every_min, count
+        self.busy, self.last_at, self.next_at, self.seconds = False, None, None, None
+        self.sources: Dict[str, dict] = {}
+        self.rated: List[dict] = []
+        self.history: List[dict] = []
+        self.last_index: dict = {}
+        if store is not None:
+            rows = list(store.read("index"))[-HISTORY:]
+            self.last_index = dict(rows[-1]) if rows else {}
+            self.history = [_point(r) for r in rows]
+            for r in reversed(list(store.read("stalker"))[-RATED_SHOWN:]):
+                self.rated.append({k: r.get(k) for k in ("title", "impact", "why", "by", "seen_at")})
+
+    def start(self):
+        self.busy = True
+
+    def done(self, report: Optional[dict], seconds: float, error: Optional[str] = None):
+        self.busy, self.seconds = False, round(seconds, 1)
+        now = utc_now()
+        self.last_at = now.isoformat()
+        self.next_at = (now + dt.timedelta(minutes=self.every_min)).isoformat()
+        if error:
+            self.sources = {k: {**v, "ok": False, "error": error} for k, v in self.sources.items()} or {"swarm": {"ok": False, "n": 0, "error": error}}
+            return
+        self.sources = dict(report.get("sources") or {})
+        for r in report.get("rated") or []:
+            self.rated.insert(0, {**{k: r.get(k) for k in ("title", "impact", "why", "by")}, "seen_at": report["seen_at"]})
+        del self.rated[RATED_SHOWN:]
+        if report.get("index"):
+            self.history.append(_point(report["index"]))
+            del self.history[:-HISTORY]
+
+    def view(self) -> dict:
+        return {"busy": self.busy, "last_at": self.last_at, "next_at": self.next_at, "seconds": self.seconds,
+                "every_min": self.every_min, "count": self.count, "sources": self.sources,
+                "rated": self.rated, "history": self.history}
+
+
+def _point(row: dict) -> dict:
+    return {"at": row.get("at") or row.get("seen_at"), "impact": row.get("stalker_impact_24h"),
+            "tone": row.get("news_gold_tone_24h"), "stories": row.get("news_gold_stories_24h")}

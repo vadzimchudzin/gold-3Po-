@@ -193,3 +193,46 @@ class RunnerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SwarmViewTest(unittest.TestCase):
+    def test_view_keeps_sources_ratings_and_history(self):
+        from aegis_agents.stalkers import SwarmView
+
+        v = SwarmView(None, 30, 4)
+        v.start()
+        self.assertTrue(v.view()["busy"])
+        rep = {"seen_at": "2026-12-03T10:00:00+00:00",
+               "sources": {"cot": {"ok": True, "n": 3}, "news:kitco": {"ok": False, "n": 0, "error": "HTTPError 404"}},
+               "rated": [{"story": "a", "title": "Fed cuts", "impact": 1.0, "why": "ниже ставки", "by": 2}],
+               "index": {"at": "2026-12-03T10:00:00+00:00", "stalker_impact_24h": 0.5, "news_gold_tone_24h": 0.1}}
+        v.done(rep, 3.21)
+        d = v.view()
+        self.assertFalse(d["busy"])
+        self.assertEqual(d["seconds"], 3.2)
+        self.assertFalse(d["sources"]["news:kitco"]["ok"])
+        self.assertEqual(d["rated"][0]["by"], 2)
+        self.assertEqual(d["history"][-1]["impact"], 0.5)
+        self.assertIsNotNone(d["next_at"])
+
+    def test_a_failed_run_marks_sources_failed(self):
+        from aegis_agents.stalkers import SwarmView
+
+        v = SwarmView(None, 30, 4)
+        v.done({"seen_at": "x", "sources": {"cot": {"ok": True, "n": 1}}}, 1)
+        v.done(None, 1, "RuntimeError: boom")
+        self.assertFalse(v.view()["sources"]["cot"]["ok"])
+
+    def test_view_reads_history_from_store(self):
+        import tempfile
+        from aegis_agents.stalkers import SwarmView
+        from aegis_sentiment.store import Store, utc_now
+
+        with tempfile.TemporaryDirectory() as d:
+            st = Store(d)
+            st.append("index", [{"at": "2026-12-01T00:00:00+00:00", "stalker_impact_24h": -0.3}], utc_now())
+            st.append("stalker", [{"story": "s", "title": "Gold slips", "impact": -1, "why": "доллар", "by": 1}], utc_now())
+            v = SwarmView(st, 30, 4)
+            self.assertEqual(v.history[0]["impact"], -0.3)
+            self.assertEqual(v.rated[0]["title"], "Gold slips")
+            self.assertEqual(v.last_index["stalker_impact_24h"], -0.3)

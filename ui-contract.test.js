@@ -26,9 +26,17 @@ test('strategy signals, alerts and the tick history are wired; replay backtests 
  assert.match(archive,/bridge\.archive\(/);
  for(const gone of ['replayFrom','runBacktest','calculateRisk','findAnalogues','backtestSummary','riskResult'])assert.ok(!html.includes('id="'+gone+'"'),'Backtest/replay control must be gone: '+gone);
  // Backtests live only in the Aegis strategy studio, on the trader's own engine.
- const analysis=html.replace(/<section class="panel research-suite studio-suite"[^]*?<\/section>\s*<\/div><\/section>(?=<footer)/,'');
+ const analysis=html.replace(/<section class="panel research-suite studio-suite"[^]*?(?=<footer)/,'');
  assert.ok(analysis.length<html.length,'studio section not found');
  assert.doesNotMatch(analysis,/бэктест/i);
+});
+
+test('the swarm panel has its controls, picture and settings, all wired', async () => {
+  const client = await readFile(new URL('./agents-client.js', import.meta.url), 'utf8');
+  for (const id of ['swarmModule', 'swarmCanvas', 'swarmPill', 'swarmNeedle', 'swarmSpark', 'swarmRated', 'swarmSources', 'swarmSettings', 'agentsStalk', 'agentsSave'])
+    assert.ok(html.includes(`id="${id}"`), `Missing swarm target ${id}`);
+  for (const id of ['swarmNow', 'swarmToggle', 'swarmCheck']) assert.ok(client.includes(`$('${id}').addEventListener`), `Swarm button has no handler: ${id}`);
+  assert.doesNotMatch(html, /kitco\.com\/rss\/news\.xml/, 'the example feed must be one that answers');
 });
 
 test('Vesper palette is applied consistently',()=>{

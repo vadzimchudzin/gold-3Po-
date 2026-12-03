@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/engine.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/engine.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
 """Trader + risk manager.
 
 The trader turns sleeve intents into orders and manages open positions (OCO cancel, stop and

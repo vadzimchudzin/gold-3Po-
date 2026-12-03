@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
 """Aegis agents: trade memory, Telegram operator and repair agent in one small process.
 
     python -m aegis_agents --config agents.json
@@ -16,7 +16,8 @@ agents.json (the app writes it; secrets stay on this computer):
   "research": {"strategies_dir": ".../strategies", "shadow_dir": ".../shadow", "bars": "D:/xauusd_m1.csv",
                "every_days": 7, "demo_sessions": 10, "cost": 0.12},
   "stalkers": {"dir": ".../sentiment", "every_min": 30, "count": 4, "feeds": {"name": "https://...rss"},
-               "myfxbook": {"email": "...", "password": "..."}}
+               "myfxbook": {"email": "...", "password": "..."}},
+  "swarm_request": ".../aegis-swarm-request.json"   # touched by the app: run the swarm now
 }
 Each part is optional. The process never places, closes or changes a trade itself.
 """
@@ -86,34 +87,48 @@ def main(argv=None) -> int:
         lab = Lab(cfg["research"], pathlib.Path(cfg.get("memory_dir") or status.parent), notify, restart, chat, memory, log)
         op.lab = lab
 
-    store, mood = None, {}
+    store, mood, sview = None, {}, None
+    wake = threading.Event()
     sc = cfg.get("stalkers")
     if sc:
         from aegis_sentiment.store import Store
-        from .stalkers import context_at, index_text, swarm
+        from .stalkers import SwarmView, context_at, index_text, swarm
 
         store = Store(sc.get("dir") or pathlib.Path(cfg.get("memory_dir") or status.parent) / "sentiment")
         op.mood = lambda: index_text(mood)
+        every = max(5.0, float(sc.get("every_min", 30)))
+        try:
+            sview = SwarmView(store, every, int(sc.get("count", 4)))
+        except Exception as e:  # a damaged store must not stop the agents
+            log(f"stalkers: history not read: {e!r}")
+            sview = SwarmView(None, every, int(sc.get("count", 4)))
+        mood.update(sview.last_index)
 
         def stalker_loop():
             while True:
+                sview.start()
+                t0 = time.monotonic()
                 try:
                     r = swarm(store, sc.get("feeds"), chat if sc.get("use_model", True) else None,
                               int(sc.get("count", 4)), sc.get("myfxbook"))
                     mood.clear()
                     mood.update(r["index"])
+                    sview.done(r, time.monotonic() - t0)
                     log(f"stalkers: {r['sources_ok']}/{r['sources_total']} sources, new stories {r['saved'].get('news', 0)}, "
                         f"rated {r['saved'].get('stalker', 0)}")
                 except Exception as e:
+                    sview.done(None, time.monotonic() - t0, f"{type(e).__name__}: {e}"[:200])
                     log(f"stalkers failed: {e!r}")
                 if a.once:
                     return
-                time.sleep(max(5.0, float(sc.get("every_min", 30))) * 60)
+                wake.wait(every * 60)
+                wake.clear()
 
     def write_agents(state):
         d = {"written": dt.datetime.now(dt.timezone.utc).isoformat(), "memory": bool(memory),
              "telegram": bool(tg), "model": bool(chat), "repair": bool(rep), "log": lines[-30:],
-             "lab": lab.view() if lab else None, "mood": dict(mood) if store else None, **state}
+             "lab": lab.view() if lab else None, "mood": dict(mood) if store else None,
+             "swarm": sview.view() if sview else None, **state}
         if memory:
             st = memory.stats()
             d["memory_stats"] = {"trades": st["trades"], "pnl": st["pnl"], "by_strategy": st["by_strategy"]}
@@ -154,6 +169,17 @@ def main(argv=None) -> int:
     faults = []
     lab_req = pathlib.Path(cfg["lab_request"]) if cfg.get("lab_request") else None
     lab_seen = lab_req.stat().st_mtime if lab_req and lab_req.exists() else 0.0
+    sw_req = pathlib.Path(cfg["swarm_request"]) if cfg.get("swarm_request") else None
+    sw_seen = [sw_req.stat().st_mtime if sw_req and sw_req.exists() else 0.0]
+
+    def swarm_requested():
+        if sview and sw_req and sw_req.exists() and sw_req.stat().st_mtime > sw_seen[0]:
+            sw_seen[0] = sw_req.stat().st_mtime
+            if not sview.busy:
+                log("stalkers: run now (from the app)")
+                wake.set()
+                return True
+        return False
     while True:
         s = read_status(status)
         ctx = (lambda: context_at(store, dt.datetime.now(dt.timezone.utc))) if store else None
@@ -183,7 +209,14 @@ def main(argv=None) -> int:
         write_agents({"faults": faults, "proposal": str(rep.proposal) if rep and rep.proposal else None})
         if a.once:
             return 0
-        time.sleep(20)
+        was_busy = bool(sview and sview.busy)
+        for _ in range(10):  # 20 s; a "run the swarm now" press and the swarm finishing show within 2 s
+            if swarm_requested():
+                time.sleep(0.5)
+                break
+            time.sleep(2)
+            if sview and sview.busy != was_busy:
+                break
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/backtest.py @ 1938d81. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/backtest.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
 """Backtest strategy files on 1-minute history with the live Trader and RiskManager.
 
     python -m aegis_studio.backtest --strategies strategies/ --bars m1.parquet \
