@@ -83,7 +83,7 @@ class Parse(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as t:
             for f in ("a.json", "b.json"):
-                (pathlib.Path(t) / f).write_text(json.dumps(base()))
+                (pathlib.Path(t) / f).write_text(json.dumps(base()), encoding="utf-8")
             with self.assertRaises(SpecError):
                 load_dir(t)
 
@@ -91,7 +91,7 @@ class Parse(unittest.TestCase):
         import tempfile
 
         with tempfile.TemporaryDirectory() as t:
-            (pathlib.Path(t) / "a.json").write_text(json.dumps(base(enabled=False)))
+            (pathlib.Path(t) / "a.json").write_text(json.dumps(base(enabled=False)), encoding="utf-8")
             self.assertEqual(load_dir(t), [])
 
 
@@ -153,10 +153,10 @@ class Cli(unittest.TestCase):
         bars = walk(12)
         with tempfile.TemporaryDirectory() as t:
             p = pathlib.Path(t) / "m1.csv"
-            p.write_text("time,o,h,l,c\n" + "".join(f"{b.t:%Y-%m-%d %H:%M},{b.o},{b.h},{b.l},{b.c}\n" for b in bars))
+            p.write_text("time,o,h,l,c\n" + "".join(f"{b.t:%Y-%m-%d %H:%M},{b.o},{b.h},{b.l},{b.c}\n" for b in bars), encoding="utf-8")
             out = pathlib.Path(t) / "r.json"
             self.assertEqual(backtest.main(["--strategies", str(STRAT), "--bars", str(p), "--json", str(out)]), 0)
-            r = json.loads(out.read_text())
+            r = json.loads(out.read_text(encoding="utf-8"))
             self.assertGreater(r["trades"], 10)
             self.assertEqual(len(r["trade_list"]), r["trades"])
             self.assertTrue(r["curve"])
@@ -174,7 +174,7 @@ class History(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             p = pathlib.Path(t) / "XAUUSD_M1.csv"
             p.write_text("<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\n"
-                         "2026.03.03\t16:30:00\t2000.0\t2001.0\t1999.0\t2000.5\t10\n")
+                         "2026.03.03\t16:30:00\t2000.0\t2001.0\t1999.0\t2000.5\t10\n", encoding="utf-8")
             bars = backtest.load_bars(p)
             self.assertEqual(bars[0].t, dt.datetime(2026, 3, 3, 9, 30))
             self.assertEqual((bars[0].o, bars[0].c), (2000.0, 2000.5))
@@ -188,13 +188,13 @@ class Check(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as t:
             p = pathlib.Path(t) / "x.json"
-            p.write_text(json.dumps(base(exit_at=None)))
+            p.write_text(json.dumps(base(exit_at=None)), encoding="utf-8")
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 code = backtest.main(["--check", "--file", str(p)])
             self.assertEqual(code, 2)
             self.assertIn("exit_at", json.loads(buf.getvalue())["error"])
-            p.write_text(json.dumps(base()))
+            p.write_text(json.dumps(base()), encoding="utf-8")
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 self.assertEqual(backtest.main(["--check", "--file", str(p)]), 0)

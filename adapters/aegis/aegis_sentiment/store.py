@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/store.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/store.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
 """Append-only JSONL store, one file per source per UTC month.
 
 Every record carries ``seen_at`` (UTC, ISO 8601, when the collector read it). Records are never

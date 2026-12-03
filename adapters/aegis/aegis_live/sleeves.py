@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/sleeves.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/sleeves.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
 """The five sleeves of catalog_portfolio as live state machines.
 
 Times are New York. A session runs 17:00 -> 17:00 and is named by the date it ends on, exactly as

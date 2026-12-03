@@ -88,7 +88,7 @@ class HardeningTest(unittest.TestCase):
         tr = self.make(br, [asia()])
         tr.risk.st.halted = "dd"
         path = pathlib.Path(tempfile.mkdtemp()) / "control.json"
-        path.write_text(json.dumps({"paused": False, "reset_halt": True, "seq": 1}))
+        path.write_text(json.dumps({"paused": False, "reset_halt": True, "seq": 1}), encoding="utf-8")
         read_control(path, tr)
         run(tr, br, flat_bars(dt.datetime(2026, 3, 2, 18, 0), 10))
         self.assertEqual(tr.risk.st.halted, "")
@@ -96,7 +96,7 @@ class HardeningTest(unittest.TestCase):
         tr.risk.st.halted = "dd"
         read_control(path, tr)  # same seq: not applied again
         self.assertFalse(tr.control.reset_halt)
-        path.write_text(json.dumps({"flatten": True, "seq": 2}))
+        path.write_text(json.dumps({"flatten": True, "seq": 2}), encoding="utf-8")
         read_control(path, tr)
         run(tr, br, flat_bars(dt.datetime(2026, 3, 2, 18, 10), 1))
         self.assertEqual(br.positions(), [])
@@ -107,7 +107,7 @@ class HardeningTest(unittest.TestCase):
         run(tr, br, flat_bars(dt.datetime(2026, 3, 2, 18, 0), 10))
         path = pathlib.Path(tempfile.mkdtemp()) / "status.json"
         write_status(path, tr, {"account": 1})
-        d = json.loads(path.read_text())
+        d = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(d["account"], 1)
         self.assertEqual(len(d["positions"]), 1)
         self.assertEqual([s["name"] for s in d["sleeves"]], ["asia"])

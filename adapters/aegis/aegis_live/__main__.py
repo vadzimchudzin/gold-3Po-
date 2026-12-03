@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/__main__.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/__main__.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
 """Run the autonomous trader.
 
 Demo / live (Windows with the MetaTrader 5 terminal installed and logged in, or pass the login):
@@ -64,7 +64,7 @@ def read_control(path: pathlib.Path, trader: Trader) -> None:
     One-shot commands are applied once per new seq. `stop` ends the process after the current
     minute; open trades stay on the account with their stops and are picked up on the next start."""
     try:
-        d = json.loads(path.read_text())
+        d = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
     c = trader.control
@@ -85,7 +85,7 @@ def write_status(path: pathlib.Path, trader: Trader, extra: dict) -> None:
         d = {"error": repr(e)}
     d.update(extra, written=dt.datetime.now(dt.timezone.utc).isoformat())
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, default=str))
+    tmp.write_text(json.dumps(d, default=str), encoding="utf-8")
     tmp.replace(path)
 
 

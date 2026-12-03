@@ -83,8 +83,8 @@ class OperatorTest(unittest.TestCase):
         self.status, self.control = d / "s.json", d / "c.json"
         s = traded_status()
         s.update(written=dt.datetime.now(UTC).isoformat(), demo=True, account=7, halted="dd")
-        self.status.write_text(json.dumps(s, default=str))
-        self.control.write_text(json.dumps({"paused": False, "seq": 1, "wanted": True}))
+        self.status.write_text(json.dumps(s, default=str), encoding="utf-8")
+        self.control.write_text(json.dumps({"paused": False, "seq": 1, "wanted": True}), encoding="utf-8")
         self.clock = [dt.datetime.now(UTC)]
         self.op = Operator(self.status, self.control, [42], now=lambda: self.clock[0], log=lambda s: None)
 
@@ -92,7 +92,7 @@ class OperatorTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def ctl(self):
-        return json.loads(self.control.read_text())
+        return json.loads(self.control.read_text(encoding="utf-8"))
 
     def test_strangers_get_nothing(self):
         self.assertIsNone(self.op.handle(99, "/flatten"))
@@ -136,8 +136,8 @@ class OperatorTest(unittest.TestCase):
 class RepairTest(unittest.TestCase):
     def make(self, status, log=""):
         d = pathlib.Path(self.tmp.name)
-        (d / "s.json").write_text(json.dumps(status))
-        (d / "t.log").write_text(log)
+        (d / "s.json").write_text(json.dumps(status), encoding="utf-8")
+        (d / "t.log").write_text(log, encoding="utf-8")
         self.restarts, self.notes = [], []
         return Repair(d / "s.json", d / "t.log", d, self.restarts.append, self.notes.append)
 
@@ -180,15 +180,15 @@ class RepairTest(unittest.TestCase):
         import subprocess
         src = pathlib.Path(self.tmp.name) / "src"
         src.mkdir()
-        (src / "calc.py").write_text("def lots(r, s):\n    return r / s\n")
+        (src / "calc.py").write_text("def lots(r, s):\n    return r / s\n", encoding="utf-8")
         env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "HOME": self.tmp.name}
-        git = lambda *a: subprocess.run(["git", *a], cwd=src, capture_output=True, text=True, env=env)
+        git = lambda *a: subprocess.run(["git", *a], cwd=src, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         git("init", "-q")
         git("add", "-A")
         git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
         patch = pathlib.Path(self.tmp.name) / "fix" / "fix.patch"
         patch.parent.mkdir()
-        patch.write_text("--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def lots(r, s):\n-    return r / s\n+    return r / s if s else 0\n")
+        patch.write_text("--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def lots(r, s):\n-    return r / s\n+    return r / s if s else 0\n", encoding="utf-8")
         r = self.make({"written": dt.datetime.now(UTC).isoformat()})
         r.source_root, r.proposal = src, patch
         old = {k: os.environ.get(k) for k in env}
@@ -212,11 +212,11 @@ class RunnerTest(unittest.TestCase):
             d = pathlib.Path(d)
             s = traded_status()
             s["written"] = dt.datetime.now(UTC).isoformat()
-            (d / "s.json").write_text(json.dumps(s, default=str))
+            (d / "s.json").write_text(json.dumps(s, default=str), encoding="utf-8")
             cfg = {"status": str(d / "s.json"), "control": str(d / "c.json"), "memory_dir": str(d / "mem")}
-            (d / "a.json").write_text(json.dumps(cfg))
+            (d / "a.json").write_text(json.dumps(cfg), encoding="utf-8")
             self.assertEqual(agents_main(["--config", str(d / "a.json"), "--once"]), 0)
-            a = json.loads((d / "aegis-agents.json").read_text())
+            a = json.loads((d / "aegis-agents.json").read_text(encoding="utf-8"))
             self.assertEqual(a["memory_stats"]["trades"], 1)
             self.assertEqual(a["faults"], [])
 

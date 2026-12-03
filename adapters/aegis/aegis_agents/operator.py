@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/operator.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/operator.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
 """Telegram operator: talk to the trader from your phone.
 
 Only the Telegram user ids on the whitelist are answered; everyone else gets nothing. Commands
@@ -39,7 +39,7 @@ CONFIRM_FOR = dt.timedelta(minutes=2)
 def write_control(path: pathlib.Path, **change) -> dict:
     """Merge a change into the control file and bump seq, keeping what the app wrote."""
     try:
-        d = json.loads(path.read_text())
+        d = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         d = {}
     for k in ("flatten", "reset_halt", "stop"):
@@ -48,14 +48,14 @@ def write_control(path: pathlib.Path, **change) -> dict:
     d["seq"] = max(int(d.get("seq") or 0), int(time.time() * 1000)) + 1
     d["by"] = "telegram"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d))
+    tmp.write_text(json.dumps(d), encoding="utf-8")
     tmp.replace(path)
     return d
 
 
 def read_status(path: pathlib.Path) -> dict:
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 

@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/repair.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/repair.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
 """Repair agent: sleeps while the trader is healthy; wakes on a fault, reads the logs, diagnoses.
 
 Faults it notices from the status file and the trader log:
@@ -54,7 +54,7 @@ class Repair:
     def faults(self) -> List[Fault]:
         out = []
         try:
-            s = json.loads(self.status_path.read_text())
+            s = json.loads(self.status_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             s = None
         if s is None:
@@ -160,23 +160,23 @@ class Repair:
         with tempfile.TemporaryDirectory() as t:
             copy = pathlib.Path(t) / "src"
             shutil.copytree(self.source_root, copy, ignore=shutil.ignore_patterns(".git", "*.parquet", "data", "node_modules", "target"))
-            r = subprocess.run(["git", "apply", str(patch)], cwd=copy, capture_output=True, text=True)
+            r = subprocess.run(["git", "apply", "--ignore-whitespace", str(patch)], cwd=copy, capture_output=True, text=True, encoding="utf-8", errors="replace")
             if r.returncode:
                 return False, "patch does not apply:\n" + r.stderr
             r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
-                               cwd=copy / "python", capture_output=True, text=True, timeout=900)
+                               cwd=copy / "python", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
             return r.returncode == 0, (r.stdout + r.stderr)[-8000:]
 
     def apply(self) -> str:
         if not self.proposal or not self.source_root:
             return "Нет исправления, ожидающего подтверждения."
-        r = subprocess.run(["git", "apply", str(self.proposal)], cwd=self.source_root, capture_output=True, text=True)
+        r = subprocess.run(["git", "apply", "--ignore-whitespace", str(self.proposal)], cwd=self.source_root, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             return "Не применилось: " + r.stderr[:500]
         # A VPS often has no git identity; without one the commit fails and the fix sits uncommitted.
         c = subprocess.run(["git", "-c", "user.name=Aegis repair agent", "-c", "user.email=repair@aegis.local",
                             "commit", "-qam", f"repair agent: {self.proposal.parent.name}"], cwd=self.source_root,
-                           capture_output=True, text=True)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.proposal = None
         self.restart("repair: patch applied")
         if c.returncode:

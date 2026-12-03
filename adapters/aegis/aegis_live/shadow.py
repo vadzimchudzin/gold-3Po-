@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/shadow.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/shadow.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
 """Forward test of candidate strategies on the live minute bars, with no orders on the account.
 
 The research agent puts a candidate file into the shadow folder. The trader runs each file in it
@@ -74,7 +74,7 @@ class _One:
         r["spec"] = self.spec
         r["closed_raw"] = [dict(c, opened=_iso(c["opened"]), closed=_iso(c["closed"])) for c in self.br.closed]
         tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps(r, default=str))
+        tmp.write_text(json.dumps(r, default=str), encoding="utf-8")
         tmp.replace(self.file)
 
 

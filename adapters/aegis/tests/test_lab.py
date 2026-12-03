@@ -37,7 +37,7 @@ class ShadowTest(unittest.TestCase):
         live = breakout_day(dt.datetime(2026, 3, 3, 9, 0))
         ref = backtest([compile_spec(ORB)], history + live, cost=0.12)
         with tempfile.TemporaryDirectory() as d:
-            (pathlib.Path(d) / "ny_orb15.json").write_text(json.dumps(ORB))
+            (pathlib.Path(d) / "ny_orb15.json").write_text(json.dumps(ORB), encoding="utf-8")
             sh = Shadow(d, 10_000, log=lambda s: None)
             seen = list(history)
             sh.step(history[-1].t, seen)
@@ -57,13 +57,13 @@ class ShadowTest(unittest.TestCase):
         live = breakout_day(dt.datetime(2026, 3, 3, 9, 0))
         with tempfile.TemporaryDirectory() as d:
             f = pathlib.Path(d) / "ny_orb15.json"
-            f.write_text(json.dumps(ORB))
+            f.write_text(json.dumps(ORB), encoding="utf-8")
             sh = Shadow(d, 10_000, log=lambda s: None)
             sh.step(history[-1].t, history)
             sh.step(live[-1].t, history + live)
             sh.save()
             self.assertEqual(sh.status()[0]["trades"], 1)
-            f.write_text(json.dumps(dict(ORB, target={"r": 3.0})))  # research put a different version here
+            f.write_text(json.dumps(dict(ORB, target={"r": 3.0})), encoding="utf-8")  # research put a different version here
             again = Shadow(d, 10_000, log=lambda s: None)
             again.scan(history + live)
             self.assertEqual(again.status()[0]["trades"], 0)
@@ -74,7 +74,7 @@ class ShadowTest(unittest.TestCase):
 
     def test_broken_candidate_is_reported_not_run(self):
         with tempfile.TemporaryDirectory() as d:
-            (pathlib.Path(d) / "bad.json").write_text(json.dumps({"name": "bad"}))
+            (pathlib.Path(d) / "bad.json").write_text(json.dumps({"name": "bad"}), encoding="utf-8")
             sh = Shadow(d, log=lambda s: None)
             sh.step(dt.datetime(2026, 3, 3, 9), flat(dt.datetime(2026, 3, 3, 8), 60))
             self.assertIn("entry.type", sh.status()[0]["error"])
@@ -145,8 +145,8 @@ class LabTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         root = pathlib.Path(self.tmp.name)
         (root / "strategies").mkdir()
-        (root / "strategies" / "ny_orb15.json").write_text(json.dumps(ORB))
-        (root / "bars.csv").write_text("x")
+        (root / "strategies" / "ny_orb15.json").write_text(json.dumps(ORB), encoding="utf-8")
+        (root / "bars.csv").write_text("x", encoding="utf-8")
         self.root, self.notes, self.restarts = root, [], []
         self.cand = dict(ORB, target={"r": 2.5})
         result = {"passed": True, "candidate": self.cand, "pick": "target.r 2.0→2.5", "expect": {"p5": -1.0, "sessions": 10},
@@ -166,11 +166,11 @@ class LabTest(unittest.TestCase):
 
     def test_candidate_goes_to_forward_test_not_to_the_account(self):
         self.research()
-        self.assertEqual(json.loads((self.root / "shadow" / "ny_orb15.json").read_text()), self.cand)
-        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text()), ORB)
+        self.assertEqual(json.loads((self.root / "shadow" / "ny_orb15.json").read_text(encoding="utf-8")), self.cand)
+        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text(encoding="utf-8")), ORB)
         self.assertEqual(self.lab.state["candidates"]["ny_orb15"]["stage"], "shadow")
         self.assertIn("прошёл", self.lab.promote("ny_orb15") + "прошёл")
-        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text()), ORB)
+        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text(encoding="utf-8")), ORB)
         self.assertEqual(self.restarts, [])
 
     def test_ready_after_enough_sessions_then_promote_and_rollback(self):
@@ -187,15 +187,15 @@ class LabTest(unittest.TestCase):
         op.lab = self.lab
         self.assertIn("Точно", op.handle(1, "/promote ny_orb15"))
         self.assertEqual(op.handle(1, "нет"), "Отменено.")
-        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text()), ORB)
+        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text(encoding="utf-8")), ORB)
         op.handle(1, "/promote ny_orb15")
         self.assertIn("Готово", op.handle(1, "да"))
-        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text()), self.cand)
+        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text(encoding="utf-8")), self.cand)
         self.assertEqual(len(list((self.root / "strategy-history").glob("ny_orb15-*.json"))), 1)
         self.assertEqual(self.restarts, ["lab: ny_orb15 promoted"])
         op.handle(1, "/rollback ny_orb15")
         op.handle(1, "да")
-        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text()), ORB)
+        self.assertEqual(json.loads((self.root / "strategies" / "ny_orb15.json").read_text(encoding="utf-8")), ORB)
 
     def test_forward_test_below_the_bad_case_is_rejected(self):
         self.research()

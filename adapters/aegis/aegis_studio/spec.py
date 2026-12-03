@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/spec.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/spec.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
 """Strategy files: a whole strategy written as plain JSON, compiled to a live Sleeve.
 
 The same file drives the live trader and the backtest, so a strategy tested here trades the
