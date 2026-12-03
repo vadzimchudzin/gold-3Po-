@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/index.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/index.py @ ff17c63. Edit it there and run tools/sync-aegis.sh.
 """The cleaner: turns the raw record into one row of numbers per moment.
 
 Only rows whose ``seen_at`` is at or before the moment are used, so an index row computed for a

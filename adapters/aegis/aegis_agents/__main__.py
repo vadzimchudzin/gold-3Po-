@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ ff17c63. Edit it there and run tools/sync-aegis.sh.
 """Aegis agents: trade memory, Telegram operator and repair agent in one small process.
 
     python -m aegis_agents --config agents.json
@@ -23,6 +23,7 @@ Each part is optional. The process never places, closes or changes a trade itsel
 """
 from __future__ import annotations
 
+import sys
 import argparse
 import datetime as dt
 import json
@@ -37,6 +38,9 @@ from .repair import Repair
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252; logs carry Cyrillic and emoji
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="aegis agents")
     ap.add_argument("--config", required=True)
     ap.add_argument("--once", action="store_true", help="one pass, for tests")

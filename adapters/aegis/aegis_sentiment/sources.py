@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/sources.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/sources.py @ ff17c63. Edit it there and run tools/sync-aegis.sh.
 """Public sources of gold positioning and sentiment.
 
 Each source has a pure ``parse_*`` function (text or JSON in, records out) that the tests drive

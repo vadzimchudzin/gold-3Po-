@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/research.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/research.py @ ff17c63. Edit it there and run tools/sync-aegis.sh.
 """Research agent: looks for a better version of a strategy and proves it out of sample.
 
 Steps for one strategy file:

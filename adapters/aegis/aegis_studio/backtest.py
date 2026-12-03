@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/backtest.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/studio/backtest.py @ ff17c63. Edit it there and run tools/sync-aegis.sh.
 """Backtest strategy files on 1-minute history with the live Trader and RiskManager.
 
     python -m aegis_studio.backtest --strategies strategies/ --bars m1.parquet \
@@ -139,6 +139,9 @@ def summarize(br, curve, equity, mdd, bars, log) -> dict:
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252; logs carry Cyrillic and emoji
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--strategies", help="folder of *.json strategy files")
     ap.add_argument("--file", action="append", default=[], help="one strategy file (repeatable)")

@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/stalkers.py @ 3c3953f. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/stalkers.py @ ff17c63. Edit it there and run tools/sync-aegis.sh.
 """Stalker swarm: many small collectors that read the public crowd around gold, in parallel.
 
 Every source runs in its own thread: CFTC positioning (COT), Fed-decision odds on Polymarket,
