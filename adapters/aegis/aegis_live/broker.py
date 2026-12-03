@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/broker.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/broker.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """Brokers the trader can drive: PaperBroker (simulated fills on 1-minute bars, same rules as the
 backtest) and MT5Broker (a MetaTrader 5 terminal, for the RoboForex demo or live account).
 

@@ -184,3 +184,13 @@ test('glass is the default look; the flat terminal look applies only when chosen
   assert.ok(selectors.length > 20);
   for (const group of selectors) for (const sel of group.split(',')) assert.ok(sel.trim().startsWith('html[data-style="terminal"]'), 'terminal rule leaks into the glass look: ' + sel);
 });
+
+test('every agents setting a person sets has a field in the agents panel', async () => {
+  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+  const { AGENT_DEFAULTS } = await import('./electron/aegis-agents.js');
+  const panel = html.slice(html.indexOf('id="agentsSuite"'), html.indexOf('<footer'));
+  const names = new Set([...panel.matchAll(/name="([a-zA-Z]+)"/g)].map(m => m[1]));
+  const picked = ['wanted', 'memoryDir', 'researchBars']; // set by buttons and file pickers, not fields
+  const settings = [...Object.keys(AGENT_DEFAULTS), 'telegramToken', 'modelKey', 'speechKey', 'myfxbookPassword'];
+  assert.deepEqual(settings.filter(k => !picked.includes(k) && !names.has(k)), []);
+});

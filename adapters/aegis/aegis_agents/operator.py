@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/operator.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/operator.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """Telegram operator: talk to the trader from your phone.
 
 Only the Telegram user ids on the whitelist are answered; everyone else gets nothing. Commands

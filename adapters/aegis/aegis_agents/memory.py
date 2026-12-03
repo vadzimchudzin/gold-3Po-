@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/memory.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/memory.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """Trade memory: every finished trade and every day, kept in a folder the user picks.
 
     <folder>/trades.jsonl     one finished trade per line (id, strategy, side, entry, exit, P/L, why)

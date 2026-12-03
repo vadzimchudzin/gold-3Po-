@@ -80,6 +80,8 @@ export function createAegisAgents({ command, args = [], cwd, dataDir, trader, st
       if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${label}: от ${lo} до ${hi}.`);
     }
     parseFeeds(next.feeds);
+    if (next.sourceRoot && !existsSync(path.join(next.sourceRoot, 'python', 'aegis_lab')))
+      throw new Error('Папка исходников: нужен корень репозитория aegis (в нём есть python/aegis_lab).');
     for (const k of SECRETS) {
       if (typeof change[k] !== 'string') continue;
       if (change[k] === '') delete next.secrets[k];

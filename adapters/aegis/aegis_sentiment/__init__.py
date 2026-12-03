@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/__init__.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/sentiment/__init__.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """Crowd and positioning record for gold (XAUUSD).
 
 The collector appends what each public source says *right now* to an append-only JSONL log,

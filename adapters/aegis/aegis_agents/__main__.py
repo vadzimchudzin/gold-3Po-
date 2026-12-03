@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/__main__.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """Aegis agents: trade memory, Telegram operator and repair agent in one small process.
 
     python -m aegis_agents --config agents.json

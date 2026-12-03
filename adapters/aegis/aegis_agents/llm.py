@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/llm.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/llm.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """One small client for any OpenAI-compatible chat endpoint: OpenRouter, or a local model served
 by OpenClaw / Ollama / LM Studio. Standard library only, so it ships inside the trader exe.
 

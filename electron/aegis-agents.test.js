@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createAegisAgents, parseFeeds } from './aegis-agents.js';
@@ -118,4 +118,18 @@ test('swarm: feed check reports HTTP errors, non-RSS pages, timeouts and item co
     ['good', true, '2 новостей'], ['kitco', false, 'ошибка 404'], ['html', false, 'не RSS: новостей не найдено'],
     ['down_example', false, 'нет связи: ECONNREFUSED']]);
   await assert.rejects(() => a.checkFeeds('bad ftp://x'), /http/);
+});
+
+test('voice and repair-source settings reach the agents process; a wrong source folder is refused', () => {
+  const { a, dir, spawned } = setup();
+  assert.equal(a.runConfig().speech, null, 'no voice address: voice is off');
+  assert.throws(() => a.update({ sourceRoot: path.join(dir, 'nope') }), /Папка исходников/);
+  const src = path.join(dir, 'aegis'); mkdirSync(path.join(src, 'python', 'aegis_lab'), { recursive: true });
+  const st = a.update({ speechUrl: 'https://api.openai.com/v1', speechModel: 'whisper-1', speechKey: 'SK', sourceRoot: src });
+  assert.equal(st.settings.speechKeySet, true);
+  assert.ok(!JSON.stringify(st).includes('"SK"'));
+  a.start();
+  const cfg = spawned[0].config;
+  assert.deepEqual(cfg.speech, { base_url: 'https://api.openai.com/v1', model: 'whisper-1', api_key: 'SK' });
+  assert.deepEqual(cfg.repair, { enabled: true, source_root: src });
 });

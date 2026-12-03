@@ -175,6 +175,36 @@ class RepairTest(unittest.TestCase):
         self.assertTrue(any("Диагноз" in n for n in self.notes))
         self.assertIn("Нет исправления", r.apply())
 
+    def test_apply_commits_even_without_a_git_identity(self):
+        import os
+        import subprocess
+        src = pathlib.Path(self.tmp.name) / "src"
+        src.mkdir()
+        (src / "calc.py").write_text("def lots(r, s):\n    return r / s\n")
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "HOME": self.tmp.name}
+        git = lambda *a: subprocess.run(["git", *a], cwd=src, capture_output=True, text=True, env=env)
+        git("init", "-q")
+        git("add", "-A")
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+        patch = pathlib.Path(self.tmp.name) / "fix" / "fix.patch"
+        patch.parent.mkdir()
+        patch.write_text("--- a/calc.py\n+++ b/calc.py\n@@ -1,2 +1,2 @@\n def lots(r, s):\n-    return r / s\n+    return r / s if s else 0\n")
+        r = self.make({"written": dt.datetime.now(UTC).isoformat()})
+        r.source_root, r.proposal = src, patch
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update({k: env[k] for k in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "HOME")})
+        try:
+            self.assertTrue(r.apply().startswith("Исправление применено и закоммичено"))
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.assertEqual(git("status", "--porcelain").stdout, "")
+        self.assertIn("repair agent", git("log", "--oneline").stdout)
+        self.assertEqual(self.restarts, ["repair: patch applied"])
+
 
 class RunnerTest(unittest.TestCase):
     def test_one_pass_without_telegram_or_model(self):

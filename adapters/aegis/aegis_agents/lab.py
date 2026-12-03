@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/lab.py @ 42b8a64. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/agents/lab.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """The lab: runs the research agent and walks a candidate through the gates to the account.
 
     research (walk-forward on history)  ->  forward test on live bars, no orders ("shadow")
