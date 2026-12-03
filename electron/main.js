@@ -1,10 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, screen, session, shell, Tray } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { createMt5Session } from './mt5-session.js';
 import { createUpdater } from './updater.js';
 import { BUILD } from './build-info.js';
 import { workerPath } from './mt5-runtime.js';
 import { createAegisTrader, traderPath } from './aegis-trader.js';
+import { createAegisStudio } from './aegis-studio.js';
+import { createAegisAgents } from './aegis-agents.js';
 import { installMt5Integration } from './mt5-integration.js';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, appendFileSync, readdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -57,6 +59,8 @@ let isQuitting = false;
 let quitReady = false;
 let mt5;
 let aegis;
+let studio;
+let agents;
 let mt5ConnectTask = null;
 let marketIngestToken;
 let localApiPort = null;
@@ -139,11 +143,22 @@ function registerMt5Ipc() {
 // window is closed; the app starts, watches and commands it.
 function registerAegisIpc() {
   const aegisDir = app.isPackaged ? process.resourcesPath : fileURLToPath(new URL('../adapters/aegis/', import.meta.url));
+  const traderCommand = app.isPackaged ? traderPath(process.resourcesPath) : 'py.exe';
+  studio = createAegisStudio({
+    command: traderCommand,
+    args: app.isPackaged ? [] : ['-3.10', 'aegis_trader.py'],
+    cwd: aegisDir,
+    dataDir: userDataPath,
+    defaultsDir: app.isPackaged ? path.join(process.resourcesPath, 'aegis-strategies') : path.join(aegisDir, 'strategies'),
+    log: message => bridgeLog('studio', message)
+  });
   aegis = createAegisTrader({
-    command: app.isPackaged ? traderPath(process.resourcesPath) : 'py.exe',
+    command: traderCommand,
     args: app.isPackaged ? [] : ['-3.10', '-m', 'aegis_live'],
     cwd: aegisDir,
     dataDir: userDataPath,
+    strategiesDir: studio.dir,
+    shadowDir: path.join(userDataPath, 'shadow'),
     log: message => bridgeLog('aegis', message)
   });
   const handle = (name, callback) => ipcMain.handle(`aegis:${name}`, (event, value) => {
@@ -159,7 +174,55 @@ function registerAegisIpc() {
   handle('pause', ({ paused }) => aegis.pause(paused === true));
   handle('flatten', () => aegis.flatten());
   handle('reset-halt', () => aegis.resetHalt());
+  handle('studio-list', () => studio.list());
+  handle('studio-save', value => studio.save(value));
+  handle('studio-remove', value => studio.remove(value));
+  handle('studio-backtest', value => studio.backtest(value));
+  handle('studio-progress', () => studio.progress());
+  handle('studio-last', () => studio.last());
+  handle('studio-cancel', () => studio.cancel());
+  handle('studio-pick-history', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: 'История XAUUSD M1', properties: ['openFile'],
+      filters: [{ name: 'Минутки (CSV из MT5, parquet)', extensions: ['csv', 'txt', 'parquet'] }]
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  const secure = safeStorage.isEncryptionAvailable();
+  agents = createAegisAgents({
+    command: traderCommand,
+    args: app.isPackaged ? [] : ['-3.10', 'aegis_trader.py'],
+    cwd: aegisDir,
+    dataDir: app.getPath('userData'),
+    trader: aegis,
+    strategiesDir: studio.dir,
+    shadowDir: path.join(userDataPath, 'shadow'),
+    encrypt: text => (secure ? `enc:${safeStorage.encryptString(text).toString('base64')}` : text),
+    decrypt: text => (text.startsWith('enc:') ? safeStorage.decryptString(Buffer.from(text.slice(4), 'base64')) : text),
+    log: message => bridgeLog('agents', message)
+  });
+  handle('agents-state', () => agents.state());
+  handle('agents-update', value => agents.update(value));
+  handle('agents-start', () => agents.start());
+  handle('agents-stop', () => agents.stop());
+  handle('agents-research', value => agents.research(value.names));
+  handle('agents-swarm-now', () => agents.swarmNow());
+  handle('agents-swarm-toggle', value => agents.swarmToggle(value?.on === true));
+  handle('agents-check-feeds', value => agents.checkFeeds(typeof value?.text === 'string' ? value.text : undefined));
+  handle('agents-pick-history', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, {
+      title: 'История XAUUSD M1 для исследователя', properties: ['openFile'],
+      filters: [{ name: 'Минутки (CSV из MT5, parquet)', extensions: ['csv', 'txt', 'parquet'] }]
+    });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  handle('agents-pick-folder', async () => {
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Папка памяти сделок', properties: ['openDirectory', 'createDirectory'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
   try { aegis.resume(); } catch (error) { bridgeLog('aegis', `resume failed: ${error?.message || error}`); }
+  try { agents.resume(); } catch (error) { bridgeLog('agents', `resume failed: ${error?.message || error}`); }
+  app.on('will-quit', () => agents?.shutdown());
 }
 
 async function repairMt5Integration() {

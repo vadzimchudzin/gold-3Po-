@@ -88,6 +88,25 @@ test('commands reach the trader through the control file with a new sequence eac
   assert.equal(read().reset_halt, true); assert.equal(read().flatten, undefined, 'one-shot commands are not repeated');
 });
 
+test('a pause sent from Telegram is kept by the app and never undone by its next command', () => {
+  const { trader, dataDir, spawned } = harness();
+  const file = path.join(dataDir, 'aegis-control.json');
+  const read = () => JSON.parse(readFileSync(file, 'utf8'));
+  trader.start();
+  const tg = { ...read(), paused: true, seq: Date.now() * 2, by: 'telegram' };
+  writeFileSync(file, JSON.stringify(tg));
+  assert.equal(trader.state().paused, true, 'the app shows the pause');
+  trader.flatten();
+  assert.equal(read().paused, true); assert.equal(read().flatten, true); assert.ok(read().seq > tg.seq);
+  trader.restart('test');
+  assert.equal(read().paused, true);
+  spawned[0].child.emit('exit', 0);
+  // Simulate the next app process launch. `start` resets one-shot commands but preserves pause.
+  spawned[0].child.removeAllListeners();
+  trader.pause(false);
+  assert.equal(read().paused, false);
+});
+
 test('stop asks the trader to finish its minute and does not restart it', () => {
   const { trader, spawned, timers, dataDir } = harness();
   trader.start();

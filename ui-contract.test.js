@@ -13,7 +13,7 @@ test('liquidity zone rows are wired to selection and workspace reset clears sele
 
 test('live feed status client uses same-origin health and SSE endpoints',async()=>{const client=await readFile(new URL('./market-client.js',import.meta.url),'utf8');assert.match(html,/id="apiStatus"/);assert.match(html,/id="mt5Status"/);assert.match(html,/id="comexStatus"/);assert.match(client,/fetch\('\/health'/);assert.match(client,/new EventSource\('\/v1\/stream'/);assert.match(client,/window\.setInterval\(refreshHealth,\s*5000\)/);});
 
-test('strategy signals, alerts and the tick history are wired; backtests are gone',async()=>{
+test('strategy signals, alerts and the tick history are wired; replay backtests stay out of the analysis side',async()=>{
  const strategy=await readFile(new URL('./strategy-client.js',import.meta.url),'utf8');
  const alerts=await readFile(new URL('./alerts-client.js',import.meta.url),'utf8');
  const archive=await readFile(new URL('./archive-client.js',import.meta.url),'utf8');
@@ -25,7 +25,18 @@ test('strategy signals, alerts and the tick history are wired; backtests are gon
  assert.match(strategy,/\/v1\/market\/signals/);
  assert.match(archive,/bridge\.archive\(/);
  for(const gone of ['replayFrom','runBacktest','calculateRisk','findAnalogues','backtestSummary','riskResult'])assert.ok(!html.includes('id="'+gone+'"'),'Backtest/replay control must be gone: '+gone);
- assert.doesNotMatch(html,/бэктест/i);
+ // Backtests live only in the Aegis strategy studio, on the trader's own engine.
+ const analysis=html.replace(/<section class="panel research-suite studio-suite"[^]*?(?=<footer)/,'');
+ assert.ok(analysis.length<html.length,'studio section not found');
+ assert.doesNotMatch(analysis,/бэктест/i);
+});
+
+test('the swarm panel has its controls, picture and settings, all wired', async () => {
+  const client = await readFile(new URL('./agents-client.js', import.meta.url), 'utf8');
+  for (const id of ['swarmModule', 'swarmCanvas', 'swarmPill', 'swarmNeedle', 'swarmSpark', 'swarmRated', 'swarmSources', 'swarmSettings', 'agentsStalk', 'agentsSave'])
+    assert.ok(html.includes(`id="${id}"`), `Missing swarm target ${id}`);
+  for (const id of ['swarmNow', 'swarmToggle', 'swarmCheck']) assert.ok(client.includes(`$('${id}').addEventListener`), `Swarm button has no handler: ${id}`);
+  assert.doesNotMatch(html, /kitco\.com\/rss\/news\.xml/, 'the example feed must be one that answers');
 });
 
 test('Vesper palette is applied consistently',()=>{
@@ -172,4 +183,14 @@ test('glass is the default look; the flat terminal look applies only when chosen
   const selectors = [...layer.replace(/\/\*[^]*?\*\//g, '').replace(/@media[^{]*\{/g, '').matchAll(/(?:^|})\s*([^{}@][^{}]*)\{/g)].map(m => m[1].trim()).filter(Boolean);
   assert.ok(selectors.length > 20);
   for (const group of selectors) for (const sel of group.split(',')) assert.ok(sel.trim().startsWith('html[data-style="terminal"]'), 'terminal rule leaks into the glass look: ' + sel);
+});
+
+test('every agents setting a person sets has a field in the agents panel', async () => {
+  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+  const { AGENT_DEFAULTS } = await import('./electron/aegis-agents.js');
+  const panel = html.slice(html.indexOf('id="agentsSuite"'), html.indexOf('<footer'));
+  const names = new Set([...panel.matchAll(/name="([a-zA-Z]+)"/g)].map(m => m[1]));
+  const picked = ['wanted', 'memoryDir', 'researchBars']; // set by buttons and file pickers, not fields
+  const settings = [...Object.keys(AGENT_DEFAULTS), 'telegramToken', 'modelKey', 'speechKey', 'myfxbookPassword'];
+  assert.deepEqual(settings.filter(k => !picked.includes(k) && !names.has(k)), []);
 });

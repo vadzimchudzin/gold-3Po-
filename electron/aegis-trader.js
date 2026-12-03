@@ -35,7 +35,7 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
 }
 
-export function createAegisTrader({ command, args = [], cwd, dataDir, log = () => {}, spawn = nodeSpawn,
+export function createAegisTrader({ command, args = [], cwd, dataDir, strategiesDir = null, shadowDir = null, log = () => {}, spawn = nodeSpawn,
   now = () => Date.now(), isAlive = alive, staleMs = 150_000, restartMs = [5_000, 15_000, 60_000, 300_000],
   stopWaitMs = 90_000, setTimer = setTimeout, clearTimer = clearTimeout }) {
   mkdirSync(dataDir, { recursive: true });
@@ -58,11 +58,23 @@ export function createAegisTrader({ command, args = [], cwd, dataDir, log = () =
     return [...args, '--broker', 'mt5', '--status', files.status, '--control', files.control,
       '--state', files.state, '--scale', String(prefs.scale), '--max-dd', String(prefs.maxDd),
       '--daily-loss', String(prefs.dailyLoss), '--max-spread', String(prefs.maxSpread),
+      ...(strategiesDir ? ['--strategies', strategiesDir] : []),
+      ...(shadowDir ? ['--shadow', shadowDir] : []),
       ...(prefs.allowReal ? ['--allow-real'] : [])];
   }
 
+  // The Telegram operator writes the same file. Pick up its pause before writing, so a later
+  // flatten or restart from the app never silently resumes entries a person paused from the phone.
+  function syncControl() {
+    const file = readJson(files.control);
+    if (file && typeof file.paused === 'boolean') control.paused = file.paused;
+    return file;
+  }
+
   function sendControl(extra = {}) {
-    seq += 1;
+    const file = syncControl();
+    if (typeof extra.paused === 'boolean') control.paused = extra.paused;
+    seq = Math.max(seq, Number(file?.seq) || 0) + 1;
     writeJson(files.control, { paused: control.paused, ...extra, seq });
   }
 
@@ -118,6 +130,7 @@ export function createAegisTrader({ command, args = [], cwd, dataDir, log = () =
   }
 
   function state() {
+    syncControl();
     const status = readJson(files.status);
     const fresh = Boolean(status?.written) && now() - Date.parse(status.written) < staleMs;
     const up = running();
@@ -166,7 +179,19 @@ export function createAegisTrader({ command, args = [], cwd, dataDir, log = () =
       setTimer(() => { if (isAlive(target) && !prefs.wanted) { try { process.kill(target); } catch { /* gone */ } } }, stopWaitMs);
       return state();
     },
-    pause(paused) { control.paused = paused === true; sendControl(); return state(); },
+    // Asked by the repair agent: end the process and start it again. Open trades keep their
+    // stops on the account and the new process picks them up.
+    restart(reason = '') {
+      if (!prefs.wanted) return state();
+      log(`restart: ${reason}`);
+      clearTimer(timer); timer = null;
+      if (running()) { try { process.kill(pid); } catch { /* gone already */ } }
+      if (child) child = null;
+      pid = null; restarts = 0;
+      schedule();
+      return state();
+    },
+    pause(paused) { sendControl({ paused: paused === true }); return state(); },
     flatten() { sendControl({ flatten: true }); return state(); },
     resetHalt() { sendControl({ reset_halt: true }); return state(); }
   };

@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/broker.py @ a004c11. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/broker.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """Brokers the trader can drive: PaperBroker (simulated fills on 1-minute bars, same rules as the
 backtest) and MT5Broker (a MetaTrader 5 terminal, for the RoboForex demo or live account).
 
@@ -19,8 +19,28 @@ MAGIC_BASE = 26120200
 SLEEVE_IDS = {"asia": 1, "london_range": 2, "london_30m": 3, "ny_orb15": 4, "williams": 5}
 
 
+def sleeve_id(name: str) -> int:
+    """Stable id 10..99 for a strategy-file name (the five original sleeves keep 1..5)."""
+    import zlib
+
+    return SLEEVE_IDS.get(name) or 10 + zlib.crc32(name.encode()) % 90
+
+
+def register(names) -> None:
+    """Give every strategy a magic number before trading; two names on one number is an error,
+    because the trader would then mistake one strategy's orders for the other's."""
+    seen = {}
+    for n in names:
+        i = sleeve_id(n)
+        if i in seen and seen[i] != n:
+            raise ValueError(f"strategies {seen[i]!r} and {n!r} share magic {MAGIC_BASE + i}; rename one")
+        seen[i] = n
+    for n, i in ((v, k) for k, v in seen.items()):
+        SLEEVE_IDS.setdefault(n, i)
+
+
 def magic(sleeve: str) -> int:
-    return MAGIC_BASE + SLEEVE_IDS.get(sleeve, 9)
+    return MAGIC_BASE + sleeve_id(sleeve)
 
 
 @dataclass
@@ -125,9 +145,15 @@ class PaperBroker(Broker):
         p = self._pos.pop(pid)
         pnl = (p.side * (px - p.entry) - self.cost_rt) * p.lots * OZ_PER_LOT
         self.cash += pnl
-        self.closed.append({"sleeve": p.sleeve, "side": p.side, "entry": p.entry, "exit": px,
+        self.closed.append({"id": pid, "sleeve": p.sleeve, "side": p.side, "entry": p.entry, "exit": px,
                             "opened": p.opened, "closed": self.now, "why": why, "pnl": pnl,
                             "lots": p.lots, "sl0": self._sl0.pop(pid, p.sl)})
+
+    def closed_trade(self, pos_id) -> Optional[dict]:
+        for c in reversed(self.closed):
+            if c.get("id") == pos_id:
+                return {"exit": c["exit"], "closed": c["closed"], "pnl": c["pnl"], "why": c["why"]}
+        return None
 
     # -- Broker
     def equity(self):
@@ -344,6 +370,24 @@ class MT5Broker(Broker):
     def modify(self, pos_id, sl, tp):
         return self._send({"action": self.mt5.TRADE_ACTION_SLTP, "symbol": self.symbol,
                            "position": int(pos_id), "sl": self._rnd(sl), "tp": self._rnd(tp) if tp else 0.0}) is not None
+
+    def closed_trade(self, pos_id) -> Optional[dict]:
+        """How a position ended, from the deal history: exit price, time, net P/L with costs."""
+        try:
+            deals = self.mt5.history_deals_get(position=int(pos_id)) or ()
+        except Exception:
+            return None
+        out = [d for d in deals if int(d.entry) in (1, 3)]  # DEAL_ENTRY_OUT, OUT_BY
+        if not out:
+            return None
+        vol = sum(float(d.volume) for d in out) or 1.0
+        pnl = sum(float(d.profit) + float(getattr(d, "commission", 0)) + float(getattr(d, "swap", 0))
+                  + float(getattr(d, "fee", 0)) for d in deals)
+        last = max(out, key=lambda d: int(d.time))
+        reason = {3: "stop", 4: "target"}.get(int(getattr(last, "reason", -1)), "exit")
+        return {"exit": sum(float(d.price) * float(d.volume) for d in out) / vol,
+                "closed": dt.datetime.utcfromtimestamp(int(last.time)) - dt.timedelta(hours=self.off),
+                "pnl": pnl, "why": reason}
 
     def close(self, pos_id):
         for p in self.mt5.positions_get(ticket=int(pos_id)) or ():

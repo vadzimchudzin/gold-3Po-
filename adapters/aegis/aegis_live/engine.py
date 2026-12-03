@@ -1,4 +1,4 @@
-# Vendored from vadzimchudzin/aegis python/aegis_lab/live/engine.py @ a004c11. Edit it there and run tools/sync-aegis.sh.
+# Vendored from vadzimchudzin/aegis python/aegis_lab/live/engine.py @ aaf7ddb. Edit it there and run tools/sync-aegis.sh.
 """Trader + risk manager.
 
 The trader turns sleeve intents into orders and manages open positions (OCO cancel, stop and
@@ -106,6 +106,8 @@ class Trader:
         self.book = Book()
         self.control = Control()
         self.events: List[str] = []
+        self.trades: List[dict] = []  # finished trades, newest last, for the trade memory
+        self._seen: dict = {}
         self.last_step: Optional[dt.datetime] = None
         self.last_bar: Optional[dt.datetime] = None
         self.stale_after = dt.timedelta(minutes=5)
@@ -167,6 +169,7 @@ class Trader:
         self._sweep(now)
         self._manage(now)
         self._protect(now)
+        self._record(now)
         price = self.b.price()
         session = session_of(now)
         for s in self.sleeves:
@@ -213,6 +216,31 @@ class Trader:
         for sleeve, ids in list(self.book.pending.items()):
             if ids and not any(i in live for i in ids) and not any(p.sleeve == sleeve for p in pos):
                 self.book.pending.pop(sleeve)
+
+    def _record(self, now):
+        """Note every position that disappeared since the last minute as a finished trade."""
+        live = {p.id: p for p in self.b.positions()}
+        for pid, p in self._seen.items():
+            if pid in live:
+                continue
+            how = None
+            try:
+                how = self.b.closed_trade(pid) if hasattr(self.b, "closed_trade") else None
+            except Exception:
+                how = None
+            how = how or {}
+            sl0 = self.book.plan.get(p.sleeve, {}).get("sl0") if isinstance(self.book.plan.get(p.sleeve), dict) else None
+            t = {"id": pid, "sleeve": p.sleeve, "side": p.side, "lots": p.lots, "entry": p.entry,
+                 "sl": p.sl, "tp": p.tp, "opened": p.opened.isoformat(),
+                 "closed": (how.get("closed") or now).isoformat(), "exit": how.get("exit"),
+                 "pnl": how.get("pnl"), "why": how.get("why", "unknown")}
+            if sl0:
+                t["sl0"] = sl0
+            self.trades.append(t)
+            del self.trades[:-200]
+            pnl = f"{t['pnl']:+.2f}" if t["pnl"] is not None else "?"
+            self._say(now, f"{p.sleeve}: trade {pid} closed ({t['why']}), P/L {pnl}")
+        self._seen = live
 
     def _protect(self, now):
         """Every position must carry a stop. One without (a restart lost its plan, the broker
@@ -268,6 +296,26 @@ class Trader:
         mult = self.risk.size_mult(eq)
         if mult < 1:
             self._say(now, f"{it.sleeve}: size x{mult} (drawdown ladder)")
+        if it.kind == "market" and it.risk_pct > 0 and (it.stop_long if it.side > 0 else it.stop_short):
+            # market entry with a real stop: sized on risk, stop and target re-set from the fill
+            px = self.b.price()
+            stop = it.stop_long if it.side > 0 else it.stop_short
+            risk_oz = it.side * (px - stop)
+            if it.cap_pct:
+                risk_oz = min(risk_oz, it.cap_pct / 100 * px)
+            if risk_oz <= 0:
+                self._say(now, f"{it.sleeve}: stop on the wrong side of price, skipped")
+                return
+            pct = min(it.risk_pct, self.risk.lim.max_risk_pct)
+            lots = self._lots(self.risk.cap_lots(mult * pct / 100 * eq / (risk_oz * OZ_PER_LOT), self._open_lots()))
+            if lots <= 0:
+                self._say(now, f"{it.sleeve}: size below one lot step, skipped")
+                return
+            if self.b.market(it.sleeve, it.side, lots, px - it.side * risk_oz):
+                self.book.plan[it.sleeve] = {"target_r": it.target_r, "be_r": it.be_r, "cap_pct": it.cap_pct,
+                                             "stop_long": it.stop_long, "stop_short": it.stop_short}
+                self._say(now, f"{it.sleeve}: {'buy' if it.side > 0 else 'sell'} {lots:.2f} lots at ~{px:.2f} ({it.reason})")
+            return
         if it.kind == "market":
             px = self.b.price()
             lots = self._lots(self.risk.cap_lots(mult * it.notional_x * eq / (px * OZ_PER_LOT), self._open_lots()))
@@ -278,12 +326,16 @@ class Trader:
                 self._say(now, f"{it.sleeve}: {'buy' if it.side > 0 else 'sell'} {lots:.2f} lots at ~{px:.2f} ({it.reason})")
             return
         # OCO stop pair, sized on the wider leg so neither side risks more than risk_pct
-        r_long = it.hi - it.stop_long
-        r_short = it.stop_short - it.lo
+        # a leg with level 0 is switched off (long-only or short-only strategies)
+        use_long, use_short = it.hi > 0, it.lo > 0
+        r_long = it.hi - it.stop_long if use_long else 0.0
+        r_short = it.stop_short - it.lo if use_short else 0.0
         if it.cap_pct:
             r_long = min(r_long, it.cap_pct / 100 * it.hi)
             r_short = min(r_short, it.cap_pct / 100 * it.lo)
         risk_oz = max(r_long, r_short)
+        if (use_long and r_long <= 0) or (use_short and r_short <= 0):
+            return
         if risk_oz <= 0:
             return
         pct = min(it.risk_pct, self.risk.lim.max_risk_pct)
@@ -293,8 +345,8 @@ class Trader:
             self._say(now, f"{it.sleeve}: size below one lot step, skipped")
             return
         ids = []
-        a = self.b.buy_stop(it.sleeve, it.hi, lots, it.hi - r_long, it.hi + it.target_r * r_long)
-        c = self.b.sell_stop(it.sleeve, it.lo, lots, it.lo + r_short, it.lo - it.target_r * r_short)
+        a = self.b.buy_stop(it.sleeve, it.hi, lots, it.hi - r_long, it.hi + it.target_r * r_long) if use_long else None
+        c = self.b.sell_stop(it.sleeve, it.lo, lots, it.lo + r_short, it.lo - it.target_r * r_short) if use_short else None
         ids = [x for x in (a, c) if x]
         self.book.pending[it.sleeve] = ids
         self.book.plan[it.sleeve] = {"target_r": it.target_r, "be_r": it.be_r, "cap_pct": it.cap_pct,
@@ -358,6 +410,7 @@ class Trader:
             "orders": [asdict(o) for o in self.b.orders()],
             "positions": [dict(asdict(p), opened=p.opened.isoformat()) for p in self.b.positions()],
             "events": self.events[-60:],
+            "trades": self.trades[-50:],
         }
 
     # ---------------------------------------------------------------- report
