@@ -492,9 +492,9 @@ html[data-theme="glass-light"] .footprint-tip{background:rgba(255,255,255,.96)}
 .swarm-pill[data-tone="up"]{color:var(--cyan);border-color:#99ffe455;box-shadow:0 0 12px #99ffe41f}.swarm-pill[data-tone="down"]{color:var(--red);border-color:#ff808055}
 .swarm-body{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:16px;align-items:stretch}
 .swarm-stage{position:relative;background:radial-gradient(ellipse at center,#ffc7990d,transparent 65%),var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:8px;min-width:0}
-.swarm-stage canvas{display:block;width:100%;height:320px}
+.swarm-stage canvas{display:block;width:100%;height:340px;cursor:pointer;will-change:transform;transform:translateZ(0)}
 .swarm-legend{display:flex;gap:12px;flex-wrap:wrap;font:8px var(--mono);color:var(--muted);padding:2px 4px}.swarm-legend span{display:flex;align-items:center;gap:5px}
-.dot{display:inline-block;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted-2);flex:none}.dot.ok{border-color:var(--cyan);background:radial-gradient(var(--cyan) 40%,transparent 45%)}.dot.bad{border-color:var(--red)}.dot.idle{border-color:var(--muted-2)}.dot.stalker{border:0;background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted-2);flex:none}.dot.ok{border-color:var(--cyan);background:radial-gradient(var(--cyan) 40%,transparent 45%)}.dot.bad{border-color:var(--red)}.dot.idle{border-color:var(--muted-2)}.dot.dust{border:0;background:radial-gradient(circle,#e0a860 0 1px,transparent 1.5px) 0 0/3px 3px;opacity:.9}
 .swarm-detail{padding:0 4px}
 .swarm-side{display:flex;flex-direction:column;gap:10px;min-width:0}
 .swarm-gauge{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
@@ -513,6 +513,9 @@ html[data-theme="glass-light"] .footprint-tip{background:rgba(255,255,255,.96)}
 .agents-save{border-top:1px solid var(--line);padding:12px 17px 4px;margin-top:0}
 @media(max-width:900px){.swarm-body{grid-template-columns:1fr}.swarm-stage canvas{height:260px}.swarm-buttons{margin-left:0;width:100%}}
 @media(max-width:900px){.agents-grid{grid-template-columns:1fr}}
+/* The swarm canvas redraws every frame. Blurring the backdrop under a changing panel is expensive
+   without a GPU (a Windows VPS draws in software), so this panel is solid instead of frosted. */
+.agents-suite{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--panel)}
 /* ── Terminal design (1.2.1): flat panels, thin borders, market colours ─────────────
    Applies only with data-style="terminal" (Settings → Style); the glass look is the default: no glass, glow, gradients or pill buttons. Canvas colours
    follow the same tokens (app.js reads --cyan/--red/--gold/--comex/--alert). */

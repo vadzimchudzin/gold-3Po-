@@ -22,13 +22,23 @@ function fill(s) {
 }
 
 let canvas = null;
+let lastSwarm = { enabled: false, running: false, busy: false };
+// A press on the picture does what the cloud needs next: wake the swarm, or send it out now.
+function pressCloud() {
+  const { enabled, running, busy } = lastSwarm;
+  if (!enabled) return $('swarmToggle').click();
+  if (running && !busy) return $('swarmNow').click();
+  return null;
+}
 const toneClass = t => (t === 'up' ? 'buy-text' : t === 'down' ? 'sell-text' : '');
 
 function renderSwarm(st) {
   const sw = st?.status?.swarm || null;
   const enabled = st?.settings?.stalkers === true;
   const running = Boolean(st?.running) && Boolean(st?.fresh);
-  if (!canvas && $('swarmCanvas') && typeof ResizeObserver === 'function') canvas = mountSwarm($('swarmCanvas'));
+  if (!canvas && $('swarmCanvas') && typeof ResizeObserver === 'function')
+    canvas = mountSwarm($('swarmCanvas'), { onPress: () => (bridge ? pressCloud() : null) });
+  lastSwarm = { enabled, running, busy: Boolean(sw?.busy) };
   canvas?.set(swarmScene(sw, { enabled, running }));
   const status = swarmStatus(sw, { enabled, running });
   const pill = $('swarmPill'); pill.textContent = status.text; pill.dataset.tone = status.tone || 'flat';
