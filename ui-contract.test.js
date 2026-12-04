@@ -25,18 +25,8 @@ test('strategy signals, alerts and the tick history are wired; replay backtests 
  assert.match(strategy,/\/v1\/market\/signals/);
  assert.match(archive,/bridge\.archive\(/);
  for(const gone of ['replayFrom','runBacktest','calculateRisk','findAnalogues','backtestSummary','riskResult'])assert.ok(!html.includes('id="'+gone+'"'),'Backtest/replay control must be gone: '+gone);
- // Backtests live only in the Aegis strategy studio, on the trader's own engine.
- const analysis=html.replace(/<section class="panel research-suite studio-suite"[^]*?(?=<footer)/,'');
- assert.ok(analysis.length<html.length,'studio section not found');
- assert.doesNotMatch(analysis,/бэктест/i);
-});
-
-test('the swarm panel has its controls, picture and settings, all wired', async () => {
-  const client = await readFile(new URL('./agents-client.js', import.meta.url), 'utf8');
-  for (const id of ['swarmModule', 'swarmCanvas', 'swarmPill', 'swarmNeedle', 'swarmSpark', 'swarmRated', 'swarmSources', 'swarmSettings', 'agentsStalk', 'agentsSave'])
-    assert.ok(html.includes(`id="${id}"`), `Missing swarm target ${id}`);
-  for (const id of ['swarmNow', 'swarmToggle', 'swarmCheck']) assert.ok(client.includes(`$('${id}').addEventListener`), `Swarm button has no handler: ${id}`);
-  assert.doesNotMatch(html, /kitco\.com\/rss\/news\.xml/, 'the example feed must be one that answers');
+ // Backtests are part of AEGIS (level 2), not of GOLD-3Po.
+ assert.doesNotMatch(html,/бэктест/i);
 });
 
 test('Vesper palette is applied consistently',()=>{
@@ -185,12 +175,10 @@ test('glass is the default look; the flat terminal look applies only when chosen
   for (const group of selectors) for (const sel of group.split(',')) assert.ok(sel.trim().startsWith('html[data-style="terminal"]'), 'terminal rule leaks into the glass look: ' + sel);
 });
 
-test('every agents setting a person sets has a field in the agents panel', async () => {
-  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
-  const { AGENT_DEFAULTS } = await import('./electron/aegis-agents.js');
-  const panel = html.slice(html.indexOf('id="agentsSuite"'), html.indexOf('<footer'));
-  const names = new Set([...panel.matchAll(/name="([a-zA-Z]+)"/g)].map(m => m[1]));
-  const picked = ['wanted', 'memoryDir', 'researchBars']; // set by buttons and file pickers, not fields
-  const settings = [...Object.keys(AGENT_DEFAULTS), 'telegramToken', 'modelKey', 'speechKey', 'myfxbookPassword'];
-  assert.deepEqual(settings.filter(k => !picked.includes(k) && !names.has(k)), []);
+
+test('GOLD-3Po is the zones-and-footprint product only: no trader, studio, agents or swarm', async () => {
+  for (const id of ['aegisSuite', 'studioSuite', 'agentsSuite', 'swarmModule', 'aegisStatusRow']) assert.ok(!html.includes(`id="${id}"`), `AEGIS part left in GOLD-3Po: ${id}`);
+  assert.doesNotMatch(html, /data-go="(aegis|studio|agents)"/);
+  const { existsSync } = await import('node:fs');
+  for (const file of ['aegis-client.js', 'electron/aegis-trader.js', 'adapters/aegis']) assert.ok(!existsSync(new URL('./' + file, import.meta.url)), file);
 });

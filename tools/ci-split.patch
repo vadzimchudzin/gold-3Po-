@@ -1,0 +1,41 @@
+diff --git a/.github/workflows/electron-windows.yml b/.github/workflows/electron-windows.yml
+index 5151d3a..7c273a8 100644
+--- a/.github/workflows/electron-windows.yml
++++ b/.github/workflows/electron-windows.yml
+@@ -24,7 +24,6 @@ on:
+       - "backtest-engine.js"
+       - "risk-engine.js"
+       - "adapters/**"
+-      - "aegis-*.js"
+       - "tools/keygen/**"
+   workflow_dispatch:
+ 
+@@ -81,17 +80,6 @@ jobs:
+           python -m PyInstaller --noconfirm --clean --onedir --console --name gold3po-mt5 --hidden-import MetaTrader5 --collect-all numpy --distpath release/mt5-runtime --workpath release/mt5-build --specpath release adapters/mt5/mt5_connector.py
+           if (-not (Test-Path release/mt5-runtime/gold3po-mt5/gold3po-mt5.exe)) { throw "Standalone MT5 connector was not created." }
+ 
+-          # The Aegis autotrader: its own process, so trading survives a closed window or an update.
+-          python -m pip install --quiet tzdata
+-          Push-Location adapters/aegis
+-          $env:PYTHONPATH = ".;tests"
+-          python -m unittest discover -s tests -t tests
+-          if ($LASTEXITCODE -ne 0) { throw "Aegis trader tests failed." }
+-          Pop-Location
+-          python -m PyInstaller --noconfirm --clean --onedir --console --name aegis-trader --paths adapters/aegis --hidden-import MetaTrader5 --collect-all numpy --collect-data tzdata --distpath release/aegis-runtime --workpath release/aegis-build --specpath release adapters/aegis/aegis_trader.py
+-          if (-not (Test-Path release/aegis-runtime/aegis-trader/aegis-trader.exe)) { throw "Standalone Aegis trader was not created." }
+-          $help = & release/aegis-runtime/aegis-trader/aegis-trader.exe --help 2>&1 | Out-String
+-          if ($help -notmatch '--control') { throw ("The packaged Aegis trader did not start: " + $help) }
+ 
+       - name: Stamp the release tag into the build
+         shell: pwsh
+@@ -206,10 +194,6 @@ jobs:
+           if (-not (Test-Path -LiteralPath $connector)) {
+             throw "The packaged MT5 connector is missing: $connector"
+           }
+-          $trader = Join-Path $installDir "resources\aegis-runtime\aegis-trader\aegis-trader.exe"
+-          if (-not (Test-Path -LiteralPath $trader)) {
+-            throw "The packaged Aegis trader is missing: $trader"
+-          }
+           $probe = '{"id":1,"op":"ping"}' | & $connector 2>&1
+           if ($probe -notmatch '"ok":false' -or $probe -notmatch 'unknown_operation') {
+             throw ("The packaged MT5 connector did not answer: " + $probe)

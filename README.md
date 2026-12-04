@@ -2,7 +2,7 @@
 
 GOLD-3Po is a **gold-only** market-structure research workspace (XAUUSD via MT5, GC futures via COMEX). The analysis side is read-only: it does not route, place, modify or close trades, and it rejects non-gold symbols at the ingest boundary.
 
-The one part that trades is the **Aegis autotrader** (section 06 of the page, ⚡ in the side rail): the five gold sleeves validated in vadzimchudzin/aegis plus their risk manager. It never starts by itself: the operator presses Start. It runs as its own process (`resources/aegis-runtime/aegis-trader/aegis-trader.exe`) on the same already-authorized MT5 terminal, so trading continues while the window is closed or the app updates. It refuses a real account unless the operator ticks "allow real account", and its orders carry their own magic numbers (26120201–05) so it never touches anything else on the account. The app talks to it only through `aegis-status.json` and `aegis-control.json` in the user-data folder. The trader's code lives in `adapters/aegis/aegis_live`, copied from the Aegis repository with `tools/sync-aegis.sh`; edit it there.
+GOLD-3Po is **level 1** of the product line: zones and footprint only, and it never trades. **AEGIS** (vadzimchudzin/aegis, `desktop/`) is level 2: the autotrader, strategy studio with backtests, agents and the stalker swarm, with its own installer. When both are installed, AEGIS finds GOLD-3Po and reads its liquidity zones from GOLD-3Po's local API (`/v1/chart/zones` on 127.0.0.1, licence required), so the two work as one; each also runs on its own.
 
 ## Implemented parts
 
